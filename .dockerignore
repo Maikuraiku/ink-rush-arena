@@ -1,0 +1,7 @@
+*
+!local-server.mjs
+!server/
+!server/**
+!public/
+!public/**
+!Dockerfile
