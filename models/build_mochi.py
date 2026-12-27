@@ -7,6 +7,7 @@ from pathlib import Path
 
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / "public" / "assets"
@@ -97,11 +98,13 @@ def block(name, xyz, size, material, bevel=.04):
     obj = bpy.context.object
     obj.dimensions = size
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    style(obj, name, material, False)
-    return softened(obj, min(bevel, min(size) * .48), 4 if bevel > .1 else 3)
+    style(obj, name, material)
+    return softened(obj, min(bevel, min(size) * .48), 5 if bevel >= .07 else 3)
 
 
 def tube(name, a, b, radius, material, bevel=.012, sides=20):
+    if radius >= .13 and sides == 20:
+        sides = 32
     v = Vector(b) - Vector(a)
     bpy.ops.mesh.primitive_cylinder_add(vertices=sides, radius=radius, depth=v.length,
                                       location=(Vector(a) + Vector(b)) * .5)
@@ -147,8 +150,77 @@ def ear(sign, inset):
     mesh.update()
     obj = bpy.data.objects.new("Kitten ear", mesh)
     scene.collection.objects.link(obj)
-    style(obj, "Peach insert" if inset else "Kitten ear", peach if inset else soda, False)
-    softened(obj, .015 if inset else .084, 4)
+    style(obj, "Peach insert" if inset else "Kitten ear", peach if inset else soda)
+    softened(obj, .015 if inset else .084, 6)
+
+
+def star(name, xyz, radius, material, spin=0):
+    """Extruded round-tipped star in the plane of the visor."""
+    front = []
+    for i in range(10):
+        a = spin + i * PI / 5
+        r = radius * (.53 if i % 2 else 1)
+        front.append((-r * math.sin(a), -.014, r * math.cos(a)))
+    vertices = front + [(x, .014, z) for x, _, z in front]
+    faces = [tuple(range(10)), tuple(range(19, 9, -1))]
+    for i in range(10):
+        j = (i + 1) % 10
+        faces.append((j, i, i + 10, j + 10))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = xyz
+    scene.collection.objects.link(obj)
+    return softened(style(obj, name, material), .009, 3)
+
+
+def faceplate():
+    """Join the lens, rolled porcelain lip and dark seal along shared loops."""
+    seg = 88
+    center = 1.457
+    vertices = [(0, -.71, center)]
+    faces, materials = [], []
+    previous = None
+
+    def ring(width, height, y, slot):
+        nonlocal previous
+        start = len(vertices)
+        for i in range(seg):
+            a = i * 2 * PI / seg
+            vertices.append((width * math.cos(a), y, center + height * math.sin(a)))
+        for i in range(seg):
+            j = (i + 1) % seg
+            face = (0, start+i, start+j) if previous is None else (
+                previous+i, start+i, start+j, previous+j)
+            faces.append(face)
+            materials.append(slot)
+        previous = start
+
+    for k in range(1, 16):
+        a = k * 1.182 / 15
+        ring(.626 * math.sin(a), .409 * math.sin(a), -.414 - .296 * math.cos(a), 0)
+    for width, height, y in [
+        (.584, .383, -.527), (.590, .389, -.530), (.605, .404, -.523),
+        (.628, .424, -.499), (.651, .443, -.464), (.671, .461, -.415),
+        (.683, .473, -.371), (.683, .473, -.358)
+    ]:
+        ring(width, height, y, 1)
+    for width, height, y in [
+        (.688, .478, -.357), (.699, .492, -.344), (.703, .496, -.318),
+        (.701, .494, -.262), (.68, .475, -.191), (.655, .454, -.118)
+    ]:
+        ring(width, height, y, 2)
+    mesh = bpy.data.meshes.new("Continuous visor")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new("Continuous visor", mesh)
+    scene.collection.objects.link(obj)
+    style(obj, "Continuous visor", visor)
+    mesh.materials.append(shell)
+    mesh.materials.append(edge)
+    for polygon, slot in zip(mesh.polygons, materials):
+        polygon.material_index = slot
 
 
 # Rubber boots have separate pivots, so they can step and tuck up in flight.
@@ -160,16 +232,21 @@ for sign, side in [(-1, "R"), (1, "L")]:
     block("Shoe", (x, -.067, .197), (.38, .47, .225), shell, .1)
     block("Soda toe", (x, -.212, .202), (.371, .228, .185), soda, .08)
     tube("Ankle ring", (x, .011, .284), (x, .011, .365), .18, soda)
+    tube("Boot piping", (x, .011, .312), (x, .011, .335), .184, light, .006)
+    block("Toe welt", (x, -.085, .128), (.386, .508, .047), edge, .021)
     block("Heel patch", (x, .167, .185), (.175, .036, .078), lemon, .02)
 
 group("Coat", (0, 0, .63))
-orb("Suit", (0, .012, .637), (.412, .331, .408), shell)
-orb("Apron", (0, -.076, .668), (.374, .318, .285), soda)
+orb("Suit", (0, .012, .637), (.412, .331, .408), shell, 28, 16)
+orb("Apron", (0, -.076, .668), (.374, .318, .285), soda, 28, 16)
 tube("Hood seal", (0, 0, .858), (0, 0, 1.026), .34, rubber)
-orb("Scarf", (0, -.02, .935), (.46, .38, .105), lemon)
+orb("Scarf", (0, -.02, .935), (.46, .38, .105), lemon, 32, 14)
 orb("Knot", (.331, -.274, .90), (.138, .095, .10), lemon)
-block("Chest patch", (0, -.386, .69), (.251, .056, .185), shell, .044)
-tube("Chest light", (0, -.408, .691), (0, -.425, .691), .058, edge)
+tube("Badge rim", (0, -.365, .685), (0, -.411, .685), .126, edge, .016, 32)
+tube("Chest patch", (0, -.4, .685), (0, -.43, .685), .109, shell, .013, 32)
+star("Star pin", (0, -.433, .685), .092, lemon, -.19)
+for x in [-.182, .182]:
+    orb("Stud", (x, -.35, .73), (.022, .012, .022), light, 12, 8)
 # Two lime wedges printed on the back of a tall soda can.
 block("Harness", (0, .283, .778), (.588, .27, .605), rubber, .091)
 tube("Can", (0, .53, .456), (0, .53, 1.158), .268, soda, .036, 28)
@@ -188,39 +265,68 @@ for x, z, r in [(-.165, .664, .046), (.096, 1.035, .032), (.19, .705, .028)]:
 path("Feed hose", [(-.12,.64,.515),(-.365,.666,.453),(-.548,.444,.573),(-.644,.061,.674)], .053, rubber)
 
 group("Helmet", (0, 0, 1.295))
-orb("Mochi helmet", (0, 0, 1.478), (.755, .597, .589), soda, 36, 22)
+orb("Mochi helmet", (0, 0, 1.478), (.755, .597, .589), soda, 56, 32)
 for sign in [-1,1]:
     ear(sign, False)
     ear(sign, True)
     tube("Ear pad", (.63*sign, -.012, 1.395), (.756*sign, -.012, 1.395), .208, shell)
     tube("Pad inset", (.735*sign, -.012, 1.395), (.783*sign, -.012, 1.395), .151, edge)
     tube("Pad cap", (.766*sign, -.012, 1.395), (.807*sign, -.012, 1.395), .111, lemon)
-    orb("Helmet glint", (.35*sign, -.232, 1.931), (.07, .05, .034), light, 12, 8)
+    tube("Headset centre", (.795*sign, -.012, 1.395), (.817*sign, -.012, 1.395), .073, shell)
+    tube("Signal light", (.814*sign, -.012, 1.395), (.827*sign, -.012, 1.395), .05, soda)
+star("Lucky star", (.565, -.258, 1.917), .097, lemon, -.25)
+orb("Ear stud", (.633, -.227, 2.035), (.026, .023, .026), shell, 12, 8)
+# A wave of fizz hugs the back of the helmet during the chase camera view.
+for offset, width, paint in [(0, .022, light), (-.055, .009, edge)]:
+    points = []
+    for i in range(13):
+        a = (i / 12 - .5) * 2.72
+        z = 1.378 + .081 * math.sin(3.75*a + .32) + offset
+        r = math.sqrt(1 - ((z - 1.478) / .589)**2)
+        points.append((.755 * r * math.sin(a), .597 * r * math.cos(a), z))
+    path("Fizz stripe", points, width, paint)
 
 # Pillow-like visor with a broad forehead and a tiny cat smile.
-orb("Visor surround", (0, -.353, 1.451), (.687, .315, .477), shell, 36, 22)
-orb("Face", (0, -.414, 1.457), (.626, .296, .409), visor, 36, 22)
+faceplate()
 for sign in [-1, 1]:
-    orb("Blush", (sign*.384, -.632, 1.337), (.085, .021, .038), peach, 16, 8)
-    orb("Blush gleam", (sign*.404, -.65, 1.348), (.017, .008, .01), glint, 10, 6)
+    cheek = orb("Blush", (sign*.388, -.638, 1.337), (.081, .022, .040), peach, 24, 14)
+    cheek.rotation_euler[2] = sign * .34
+    cheek.rotation_euler[0] = .21
+    for shift in [-.019, .019]:
+        stripe = orb("Rosy streak", (sign*.388 + shift, -.66 + sign * shift * .34, 1.339),
+                     (.0075, .005, .019), shell, 10, 6)
+        stripe.rotation_euler[1] = .41
 points = [(-.099,-.694,1.356),(-.056,-.699,1.321),(0,-.705,1.352),(.056,-.699,1.321),(.099,-.694,1.356)]
 path("Happy mouth", points, .014, eye)
 for p in [points[0], points[-1]]:
     orb("Smile corner", p, (.014, .014, .014), eye, 10, 6)
 for x, y, z, r in [(-.356,.464,1.666,.067),(-.219,.525,1.673,.036),(-.302,.432,1.797,.026)]:
     orb("Helmet bubbles", (x,y,z), (r,r,r), light, 12, 8)
+# A matching enamel pin, visible over the left shoulder in a match.
+pin = star("Rear enamel star", (.316, .512, 1.674), .133, lemon, .23)
+normal = Vector((.316/.755**2, .512/.597**2, .196/.589**2)).normalized()
+pin.rotation_euler = Vector((0, -1, 0)).rotation_difference(normal).to_euler()
+for x, y, z in [(.181, .536, 1.69), (.239, .476, 1.77)]:
+    orb("Tiny candy pearl", (x, y, z), (.031, .031, .031), shell, 12, 8)
+
 # The eyes are attached to the head after loading, with an independent blink.
 group("Eyes", (0, -.672, 1.491))
 for sign in [-1, 1]:
     x=sign*.242
-    orb("Eye glow", (x, -.679, 1.49), (.083, .033, .143), eye, 20, 14)
-    orb("Catchlight", (x-.018, -.701, 1.549), (.041, .017, .055), glint, 12, 8)
+    orb("Eye glow", (x, -.679, 1.49), (.083, .033, .143), eye, 28, 16)
+    orb("Catchlight", (x-.018, -.701, 1.549), (.035, .017, .046), glint, 18, 12)
+    orb("Tiny reflection", (x+.025, -.708, 1.463), (.014, .01, .019), glint, 12, 8)
 
 group("Paw", (.408, 0, .826))
 tube("Sleeve", (.369, 0, .86), (.543, -.07, .644), .139, soda)
 tube("Cuff", (.507, -.063, .684), (.563, -.088, .616), .151, lemon)
 orb("Mitten", (.567, -.122, .568), (.149, .16, .155), shell)
 orb("Thumb", (.461, -.196, .574), (.077, .073, .088), shell, 14, 8)
+
+orb("Paw pad", (.582, -.273, .56), (.068, .017, .048), peach, 16, 10)
+for dx in [-.06, 0, .06]:
+    z = .644 - abs(dx) * .33
+    orb("Toe bean", (.579+dx, -.263, z), (.023, .014, .024), peach, 12, 8)
 
 group("Blaster", (-.467, -.014, .80))
 tube("Sleeve", (-.369, .04, .835), (-.548, -.09, .721), .151, soda)
@@ -231,9 +337,15 @@ tube("Grip", (-.612,-.111,.836),(-.612,-.34,.836),.202, soda, .033)
 for y in [-.42, -.49, -.56]:
     tube("Barrel ridge",(-.612,y,.836),(-.612,y-.027,.836),.192, shell)
 tube("Muzzle sleeve",(-.612,-.655,.836),(-.612,-.871,.836),.219, shell, .037)
+tube("Nozzle band",(-.612,-.719,.836),(-.612,-.779,.836),.223,soda,.008)
+for a in [0, PI * 2 / 3, PI * 4 / 3]:
+    x = -.612 + math.sin(a) * .183
+    z = .836 + math.cos(a) * .183
+    tube("Bolt", (x,-.863,z), (x,-.883,z), .018, lemon, .004, 12)
 tube("Muzzle tip",(-.612,-.857,.836),(-.612,-.932,.836),.156, edge)
 tube("Muzzle",(-.612,-.921,.836),(-.612,-.966,.836),.122, visor)
-tube("Foam core",(-.612,-.952,.836),(-.612,-.978,.836),.082, soda)
+orb("Foam core",(-.612,-.961,.836),(.086,.038,.086), soda, 24, 14)
+orb("Foam shine",(-.632,-.998,.871),(.018,.006,.013), light, 10, 6)
 
 # A reproducible studio view in the editable project.
 def light_source(name, position, energy, size, color):
@@ -283,10 +395,54 @@ for name, elements in parts.items():
     bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
     runtime.append(mesh)
 
+
+def bake_occlusion(objects):
+    """Tint tight creases once at export. No texture lookups or SSAO on mobile."""
+    world = []
+    faces = []
+    for obj in objects:
+        offset = len(world)
+        world.extend(obj.matrix_world @ v.co for v in obj.data.vertices)
+        faces.extend([i + offset for i in p.vertices] for p in obj.data.polygons)
+    tree = BVHTree.FromPolygons(world, faces)
+    # Cosine-weighted golden spiral over the surface hemisphere.
+    rays = []
+    for i in range(40):
+        r = math.sqrt((i + .5) / 40)
+        a = i * 2.39996323
+        rays.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(1 - r*r))))
+    for obj in objects:
+        mesh = obj.data
+        colors = mesh.color_attributes.new(name="Occlusion", type="BYTE_COLOR", domain="POINT")
+        mesh.color_attributes.active_color = colors
+        adjacent = [[] for _ in mesh.vertices]
+        for edge in mesh.edges:
+            a, b = edge.vertices
+            adjacent[a].append(b)
+            adjacent[b].append(a)
+        values = []
+        for vertex in mesh.vertices:
+            n = (obj.matrix_world.to_3x3() @ vertex.normal).normalized()
+            orient = n.to_track_quat('Z', 'Y')
+            origin = (obj.matrix_world @ vertex.co) + .0035 * n
+            obscured = 0.0
+            for ray in rays:
+                distance = tree.ray_cast(origin, orient @ ray, .225)[3]
+                if distance is not None:
+                    obscured += 1 - distance / .225
+            values.append(min(.83, obscured / len(rays)))
+        # Avoid individual samples appearing as tiny dots on smooth enamel.
+        for i, links in enumerate(adjacent):
+            d = .68 * values[i] + .32 * sum(values[j] for j in links) / max(1, len(links))
+            colors.data[i].color = (1 - d * .78, 1 - d * .69, 1 - d * .50, 1)
+
+
+bake_occlusion(runtime)
 bpy.ops.object.select_all(action="DESELECT")
 for obj in runtime:
     obj.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(ASSETS / "mochi.glb"), export_format="GLB",
                            use_selection=True, export_yup=True, export_texcoords=False,
+                           export_vertex_color="ACTIVE", export_all_vertex_colors=False,
                            export_animations=False, export_cameras=False, export_lights=False)
 print("Mochi complete", len(runtime), "animated parts")

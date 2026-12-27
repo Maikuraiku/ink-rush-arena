@@ -10,20 +10,42 @@
   <meta property="og:description" content="海辺のステージをソーダで塗り合う90秒の3D対戦。ひとりでも、友だち2〜4人でも。">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ja_JP">
-  <meta property="og:image" content="https://maikuraiku.github.io/ink-rush-arena/assets/share.jpg">
+  <meta property="og:image" content="https://maikuraiku.github.io/ink-rush-arena/assets/share.jpg?v=festival1">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="./assets/mark.svg">
   <link rel="apple-touch-icon" href="./assets/icon.png">
   <link rel="preload" href="./assets/nunito.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="./soda.css?v=hold1">
-  <link rel="stylesheet" href="./arena.css?v=hold1">
-  <script type="module" src="./src/main.js?v=hold1"></script>
+  <link rel="preload" href="./assets/mochi.glb?v=festival1" as="fetch" crossorigin>
+  <link rel="preload" href="./assets/hats.glb" as="fetch" crossorigin>
+  <link rel="stylesheet" href="./soda.css?v=festival1">
+  <link rel="stylesheet" href="./arena.css?v=festival1">
+  <script type="importmap">
+  {
+    "imports": {
+      "./vendor/three.module.js": "./vendor/three.module.js?v=festival1",
+      "./src/hud.js": "./src/hud.js?v=festival1",
+      "./src/brand.js": "./src/brand.js?v=festival1",
+      "./src/studio.js": "./src/studio.js?v=festival1",
+      "./src/scenery.js": "./src/scenery.js?v=festival1",
+      "./src/toy.js": "./src/toy.js?v=festival1",
+      "./src/pier.js": "./src/pier.js?v=festival1",
+      "./src/horizon.js": "./src/horizon.js?v=festival1",
+      "./src/lens.js": "./src/lens.js?v=festival1",
+      "./src/ink.js": "./src/ink.js?v=festival1",
+      "./src/splashes.js": "./src/splashes.js?v=festival1",
+      "./src/stickers.js": "./src/stickers.js?v=festival1",
+      "./src/festival.js": "./src/festival.js?v=festival1"
+    }
+  }
+  </script>
+  <script type="module" src="./src/main.js?v=festival1"></script>
 </head>
 <body>
   <canvas id="world" aria-label="ソーダピアの3Dアリーナ"></canvas>
   <div id="loading" class="splash">
+    <img class="loading-pet" src="./assets/mark.svg" width="108" height="108" alt="" draggable="false">
     <div class="loading-mark" aria-hidden="true"><i></i><i></i><i></i></div>
     <p id="load-message" role="status">ソーダピアを準備中…</p>
     <button class="pill" id="reload" hidden>再読み込み</button>

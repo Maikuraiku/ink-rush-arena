@@ -37,6 +37,7 @@
 - ボムは8秒ごとに使えます。投げた後の点線は塗れる範囲の目安です。途中で相手に当たるとその場で弾けます。
 - 新しい場所と敵の色を合計200 m²塗ると、ソーダラッシュが使えます。5秒間、インクが減らず、歩く速さと連射速度が上がります。
 - リザルトの塗った面積は、試合中に自分で塗り替えた面積の累計です。最終マップには障害物の下を除いた床の占有率を表示します。
+- 壁や箱に当たったソーダは約3秒で消えます。勝敗を決めるのは、坂を含む床を塗った面積です。
 - ひとり用はメニューで時間が止まります。オンライン対戦はそのまま進みます。
 
 ## モチのきせかえ
@@ -53,6 +54,16 @@
 | 真ん中の高台から見渡すか、露店のある両端を走り抜けるか。 | 左右の高台で射線を確保。中央の低い道には遮蔽物が並びます。 | 星を踏むと大ジャンプ。自分の色に潜って進むと、跳ばずに通過できます。 |
 
 「ラムネポップ」は連射しやすい万能型。「メロンシャワー」は5方向に飛ぶ近距離型。「レモンジェット」は遠くの相手に届く長射程型です。装備、視点の感度、効果音、自己ベストはブラウザーに保存されます。
+
+## 画質の設定
+
+ロビーの「カスタム」から「画質」を選び、「決定」を押します。設定はこのブラウザーに保存されます。
+
+| モード | 描画の特徴 |
+|---|---|
+| 自動 | 初期設定です。動作に合わせて解像度を調整します。タッチ操作が中心の端末では、一部の映像効果を省きます。 |
+| 高画質 | 解像度の上限が上がります。床のソーダに映り込む景色や、物の足元に落ちる柔らかい影、夜の光のにじみを楽しめます。ロビーでは遠景をぼかしてモチにピントを合わせます。 |
+| 軽量 | 解像度を抑え、リアルタイムの影や画面全体にかける効果を省きます。動きが重いときに使ってください。 |
 
 ## 動作環境と通信
 
@@ -78,7 +89,7 @@ node local-server.mjs --host 0.0.0.0 --port 4173
 
 ## 制作・テスト
 
-- [編集用のBlenderファイル](models/Mochi.blend)と[生成スクリプト](models/build_mochi.py)を同梱しています。モデルを再生成する場合は下のBlenderコマンドを使います。既存の `Mochi.blend` と `public/assets/mochi.glb` が更新されます。
+- [編集用のBlenderファイル](models/Mochi.blend)と[生成スクリプト](models/build_mochi.py)を同梱しています。モデルを再生成する場合は下のBlenderコマンドを使います。モチのパーツが重なる部分の陰影を頂点カラーに焼き込み、`Mochi.blend` と `public/assets/mochi.glb` を更新します。
 - [きせかえ用のBlenderファイル](models/MochiHats.blend)と[小物の生成スクリプト](models/build_hats.py)も含まれます。2行目のコマンドで `MochiHats.blend` と `public/assets/hats.glb` を再生成できます。
 - 対戦ロジックのテストは `node --test` で実行できます。公開する静的ファイルは `public/` にまとまっています。GitHub Pagesは `gh-pages` ブランチのルートから配信します。
 
@@ -86,6 +97,15 @@ node local-server.mjs --host 0.0.0.0 --port 4173
 blender --background --factory-startup --python-exit-code 1 --python models/build_mochi.py
 blender --background --factory-startup --python-exit-code 1 --python models/build_hats.py
 node --test
+```
+
+### Three.js のバンドルを再生成する場合
+
+ゲームの起動には同梱の `public/vendor/three.module.js` を使います。描画機能を追加して [Three.js の読み込み項目](tools/three-entry.mjs)を変更した場合のみ、プロジェクトのルートで次を実行してください。
+
+```sh
+npm install --no-save --package-lock=false three@0.180.0 esbuild@0.25.12
+node tools/build-three.mjs
 ```
 
 ## 使用ライブラリとフォント

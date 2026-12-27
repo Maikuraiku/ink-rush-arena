@@ -1,4 +1,4 @@
-import { PALETTE, WIDTH, LENGTH, COLS, ROWS, covers, clamp, springs, stage } from './court.js';
+import { PALETTE, COURTS, WIDTH, LENGTH, COLS, ROWS, covers, clamp, springs, stage } from './court.js';
 import { BOMB_RELOAD,RUSH_TIME } from './match.js';
 import { sound } from './effects.js';
 import { GUNS } from './gear.js';
@@ -20,6 +20,8 @@ export class Hud {
     this.saved=-1;
     this.nextMap=0;
     this.lastCount=null;
+    this.still=matchMedia('(prefers-reduced-motion: reduce)');
+    $('shout').dataset.stage=COURTS[stage];
     this.lastSec=-1;
     this.hitUntil=0;
     this.hurtUntil=0;
@@ -145,6 +147,11 @@ export class Hud {
     if(text!==$('shout').textContent) {
       $('shout').textContent=text;
       $('shout').classList.toggle('respawn',me.dead>0);
+      $('shout').classList.toggle('opening',match.time<0);
+      if(text&&!me.dead&&!this.still.matches) {
+        $('shout').animate([{scale:'.71',rotate:'-7deg'},{scale:'1.09',rotate:'2deg'},{scale:'1',rotate:'0deg'}],
+          {duration:275,easing:'ease-out'});
+      }
     }
     if(me.ink<Math.max(6,GUNS[me.gun].cost) && me.dead<=0 && !me.diving) {
       this.notify(this.touch?'自分の色でしずくボタンを長押し':this.pad?'自分の色で LT を長押ししてインク補充':'自分の色で Shift を長押ししてインク補充',now,450);
