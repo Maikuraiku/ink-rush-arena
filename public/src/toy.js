@@ -1,11 +1,12 @@
 import * as T from '../vendor/three.module.js';
 import { PALETTE, clamp } from './court.js';
 import { Toys } from './scenery.js';
+import { weatherShader } from './radiance.js';
 import { HATS,hatId } from './wardrobe.js';
 
 const palettes = [
-  { Soda: '#08cfc2', DeepSoda: '#0084a7', Foam: '#a6ffeb' },
-  { Soda: '#ff587d', DeepSoda: '#c72b5e', Foam: '#ffd0c2' }
+  { Soda: '#00b5aa', DeepSoda: '#026476', Foam: '#a6ffeb' },
+  { Soda: '#ed4160', DeepSoda: '#ab243f', Foam: '#ffd0c2' }
 ];
 
 let template,hats;
@@ -14,28 +15,51 @@ const kits = new Map();
 function attachment(gun,team) {
   const key=gun*2+team;
   if(kits.has(key))return kits.get(key).clone();
-  const t=new Toys(),cream='#fff7d7',dark='#193955',body=PALETTE[team];
+  const t=new Toys(),cream='#f4f0df',dark='#192931',body=PALETTE[team];
+  const metal='#c3cfd1',gold='#e69d26',rubber='#11171b';
+  const band=(color,z,d,length,x=0,y=0)=>t.add('drum',color,x,y,z,d,length,d,Math.PI/2);
   if(gun===1) {
-    // A row of five short candy-coloured spray nozzles.
     t.add('round',cream,0,0,0,.79,.365,.23);
-    t.add('round',body,0,0,.1,.72,.28,.16);
+    t.add('round',dark,0,0,.088,.765,.316,.105);
+    t.add('round',body,0,0,.135,.738,.292,.111);
+    t.add('strip',dark,0,0,.19,.713,.219,.031);
     for(let i=-2;i<=2;i++) {
-      t.add('drum','#193955',i*.137,0,.191,.117,.128,.117,Math.PI/2);
-      t.add('drum','#d9ff67',i*.137,0,.257,.077,.023,.077,Math.PI/2);
+      const x=i*.137;
+      band(metal,.22,.124,.043,x);
+      band(gold,.251,.115,.029,x);
+      band(rubber,.267,.078,.012,x);
+      band(body,.274,.038,.003,x);
+      for(const j of [-1,1])t.add('hex',metal,x,.129*j,.193,.024,.013,.024,Math.PI/2);
     }
-    t.add('round','#c7ff63',0,.176,.05,.4,.053,.115);
+    t.add('strip',metal,0,.176,.05,.52,.046,.093);
+    t.add('strip',gold,0,.189,.065,.374,.037,.092);
   } else {
-    t.add('drum',dark,0,0,.224,.236,.65,.236,Math.PI/2);
-    t.add('drum',cream,0,0,.192,.262,.40,.262,Math.PI/2);
-    for(let j=0;j<3;j++)t.add('drum','#ffba3c',0,0,.147+j*.077,.277,.046,.277,Math.PI/2);
-    t.add('drum',body,0,0,.49,.31,.21,.31,Math.PI/2);
-    t.add('drum',dark,0,0,.61,.181,.045,.181,Math.PI/2);
-    t.add('drum','#ffdb43',0,0,.635,.124,.019,.124,Math.PI/2);
+    band(dark,.224,.236,.65);
+    band(cream,.192,.262,.40);
+    band(metal,-.02,.285,.036);
+    for(let j=0;j<3;j++){
+      band(gold,.147+j*.077,.276,.047);
+      band(metal,.147+j*.077,.279,.008);
+    }
+    band(dark,.403,.323,.072);
+    band(body,.49,.31,.16);
+    band(metal,.568,.316,.026);
+    band(dark,.597,.277,.032);
+    band(gold,.616,.203,.029);
+    band(rubber,.634,.143,.012);
+    band(body,.642,.074,.004);
+    for(let i=0;i<10;i++){
+      const a=i*Math.PI*.2;
+      t.add('box',dark,Math.sin(a)*.16,Math.cos(a)*.16,.41,.038,.025,.085,0,0,-a);
+    }
     t.add('round',dark,0,.176,-.21,.096,.126,.14);
-    t.add('drum','#ffcb49',0,.28,-.18,.161,.315,.161,Math.PI/2);
-    t.add('drum',dark,0,.28,-.014,.118,.035,.118,Math.PI/2);
+    band(gold,-.18,.161,.315,0,.28);
+    band(dark,-.014,.146,.035,0,.28);
+    band('#214e59',.006,.103,.01,0,.28);
   }
   const part=t.build();
+  part.material.roughness=.29;
+  part.material.metalness=.39;
   kits.set(key,part);
   return part.clone();
 }
@@ -52,18 +76,28 @@ function packEnamel(root) {
     if (!shells.length) continue;
     const g = T.mergeGeometries(shells.map(child => child.geometry));
     const shade = g.getAttribute('color');
+    const profile = new Uint8Array(g.getAttribute('position').count*3);
+    const properties = new T.BufferAttribute(profile,3,true);
     const variants = palettes.map((palette,team) => {
       const mesh = team ? new T.BufferGeometry() : g;
       mesh.setIndex(g.getIndex());
       mesh.setAttribute('position',g.getAttribute('position'));
       mesh.setAttribute('normal',g.getAttribute('normal'));
+      mesh.setAttribute('finishData',properties);
       const pixels = new Uint8Array(g.getAttribute('position').count*3);
       let i=0;
       for (const child of shells) {
         const enamel = palette[child.material.name];
         const rgb = enamel ? new T.Color(enamel) : child.material.color;
         const end = i+child.geometry.getAttribute('position').count;
+        const mat=child.material;
+        const type=mat.name==='Canvas'?255:(mat.roughness>.49||mat.metalness>.45?128:0);
         for (;i<end;i++) {
+          if(!team){
+            profile[i*3]=Math.round(255*mat.roughness);
+            profile[i*3+1]=Math.round(255*mat.metalness);
+            profile[i*3+2]=type;
+          }
           pixels[i*3] = Math.round(255*rgb.r*(shade?.getX(i)??1));
           pixels[i*3+1] = Math.round(255*rgb.g*(shade?.getY(i)??1));
           pixels[i*3+2] = Math.round(255*rgb.b*(shade?.getZ(i)??1));
@@ -82,7 +116,7 @@ function packEnamel(root) {
 }
 
 export async function loadMochi() {
-  const url = new URL('../assets/mochi.glb?v=festival1', import.meta.url);
+  const url = new URL('../assets/mochi.glb?v=quay1', import.meta.url);
   const hatUrl=new URL('../assets/hats.glb', import.meta.url);
   const loader=new T.GLTFLoader();
   const [body,styles]=await Promise.all([loader.loadAsync(url.href),loader.loadAsync(hatUrl.href)]);
@@ -95,50 +129,64 @@ export async function loadMochi() {
   }
 }
 
-// A small studio rig reflected in the enamel. Work in view space so the
-// highlights travel across the curved shell when the player turns the toy.
-function coat(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-    vec3 eyeDir = normalize(vViewPosition);
-    float contour = clamp(1.0 - dot(normal, eyeDir), 0.0, 1.0);
-    float rim = contour * contour * (.40 + .6 * max(0., normal.y));
-    vec3 softBox = normalize(vec3(-.50,.70,.65));
-    float broad = max(dot(normal,softBox),0.);
-    float strip = smoothstep(.941,.997,broad);
-    float gloss = 1. - smoothstep(.36,.57,roughnessFactor);
-    float skyEdge = smoothstep(.35,.87,normal.y) * (.10 + .3*rim);
-    vec3 pearl = mix(vec3(.51,.84,1.),vec3(1.,.91,.72),smoothstep(-.3,.75,normal.y));
-    outgoingLight += gloss * (pearl * (strip*.17 + skyEdge*.74)
-                     + vec3(.24,.73,1.) * rim * .88);
-    outgoingLight += vec3(1.,.59,.28) * gloss * .08 * smoothstep(.66,.98,-normal.y);
+// The packed draw keeps the Blender roughness/metalness per vertex. The
+// extra lobe is the transparent varnish above the coloured base coat.
+function paintwork(shader){
+  weatherShader(shader,true);
+  shader.vertexShader='attribute vec3 finishData; varying vec3 varnish;\n'+shader.vertexShader
+    .replace('#include <begin_vertex>',`#include <begin_vertex>
+      varnish=finishData;`);
+  shader.fragmentShader='varying vec3 varnish;\n'+shader.fragmentShader;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    float wear=clamp((dirt.g-.264)*5.,0.,1.);
+    float grain=clamp((dirt.b-.27)*1.65,-.24,.39);
+    roughnessFactor=clamp(varnish.r+grain+.093*salt+wear*.15,.123,.88);
+    float fabric=step(.85,varnish.b);
+    float stitch=sin(buildPoint.x*731.+buildPoint.z*190.)*sin(buildPoint.y*755.);
+    diffuseColor.rgb*=1.-.112*salt+.064*wear+fabric*(.078*stitch-.119);
+  `).replace('#include <metalnessmap_fragment>',`
+    #include <metalnessmap_fragment>
+    metalnessFactor=varnish.g;
+  `).replace('#include <opaque_fragment>',`
+    float lacquer=1.-step(.28,varnish.b);
+    float cosA=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+    float edge=pow(1.-cosA,4.75);
+    #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+      vec3 highlight=getIBLRadiance(normalize(vViewPosition),normal,.108+wear*.125);
+      float dielectric=(.044+.66*edge)*lacquer;
+      outgoingLight=mix(outgoingLight,highlight,dielectric);
+    #endif
     #include <opaque_fragment>
   `);
 }
 
 function glass(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-    vec3 eyeDir = normalize(vViewPosition);
-    float f = clamp(1. - dot(normal, eyeDir), 0., 1.);
-    vec3 dark = vec3(.004,.011,.044);
-    vec3 tint = mix(dark,vec3(.013,.079,.164),smoothstep(-.06,.72,normal.y));
-    // The reflected window is broken up by a pair of panes and a soft halo.
-    float horizon = normal.y - .065*normal.x + .09*normal.x*normal.x;
-    float band = smoothstep(.29,.33,horizon) * (1.-smoothstep(.37,.70,horizon));
-    vec2 offset = vec2(normal.x + .38 + (normal.y-.37)*.43, normal.y-.37);
-    float panel = 1.-smoothstep(.81,1.04,length(offset / vec2(.208,.065)));
-    float pin = 1.-smoothstep(.58,1.,length((offset-vec2(.26,.045))/vec2(.038,.033)));
-    vec3 bounce = vec3(.023,.20,.26)*smoothstep(.33,.95,-normal.y);
-    outgoingLight = tint + bounce + vec3(.056,.121,.208)*band
-                    + vec3(.64,.88,1.)*(.46*panel+.65*pin)
-                    + f*f*vec3(.25,.55,.75) + .04*outgoingLight;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 gaze=normalize(vViewPosition);
+    float fresnel=pow(1.-clamp(dot(gaze,normal),0.,1.),3.9);
+    vec3 glassTint=mix(vec3(.002,.007,.013),vec3(.004,.027,.045),smoothstep(-.7,.28,-normal.y));
+    vec3 outer=outgoingLight;
+    #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+      outer=getIBLRadiance(gaze,normal,.058);
+    #endif
+    vec3 ar=mix(vec3(.44,.76,.97),vec3(.59,.53,.91),fresnel);
+    float gain=(.165+.67*fresnel)*(.74+.35*smoothstep(-.38,.4,normal.y));
+    outgoingLight=glassTint+.115*outgoingLight+ar*outer*gain;
     #include <opaque_fragment>
   `);
 }
 
 function lightUp(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-    float glow = smoothstep(-.88,.22,normal.y);
-    outgoingLight = mix(vec3(.055,.68,.97),vec3(.54,1.,1.),glow);
+  shader.vertexShader='varying vec2 led;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    led=position.xy*134.;
+  `);
+  shader.fragmentShader='varying vec2 led;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float glow = smoothstep(-.77,.29,normal.y);
+    float dots=1.-smoothstep(.27,.5,length(fract(led)-.5));
+    float matrix=mix(.66+.43*dots,1.,smoothstep(.23,.94,length(fwidth(led))));
+    outgoingLight = mix(vec3(.018,.66,.88),vec3(.42,1.6,1.74),glow)*matrix;
     #include <opaque_fragment>
   `);
 }
@@ -150,18 +198,21 @@ function finish(material, team) {
   const color = palettes[team][m.name];
   if (color) m.color.set(color);
   m.metalness = Math.min(m.metalness, .08);
-  m.onBeforeCompile = coat;
+  if(m.name==='Glaze')m.onBeforeCompile=paintwork;
   if (m.name === 'EyeLight') {
     m.onBeforeCompile = lightUp;
   } else if (m.name === 'Spark') {
     m.emissive.set('#ffffff');
     m.emissiveIntensity = .94;
   } else if (m.name === 'Visor') {
-    m.roughness = .39;
+    m.roughness = .105;
     m.onBeforeCompile = glass;
   } else if (m.name !== 'Rubber') {
     m.roughness = m.name === 'Glaze' ? .325 : .36;
   }
+  if(m.name==='Citrus gold') {m.metalness=.50;m.roughness=.237;}
+  if(m.name==='Glacier') {m.metalness=.19;m.roughness=.146;}
+  if(m.name==='Sailor'||m.name==='Raspberry')m.roughness=.61;
   cache.set(material, m);
   return m;
 }
@@ -184,7 +235,7 @@ export class Mochi {
       if (!node.isMesh) return;
       node.userData.base = node.material;
       node.castShadow = true;
-      node.receiveShadow = false;
+      node.receiveShadow = true;
     });
     this.setTeam(team);
     this.kick = 0;
@@ -241,7 +292,8 @@ export class Mochi {
       blinkAt>3.42 && idle ? 1-Math.abs(blinkAt-3.61)/.089 : 0);
     Eyes.scale.y = 1 - .96*blink;
     Eyes.position.x = idle ? .015*Math.sin(time*1.85) : 0;
-    this.puppet.position.y = (Math.abs(stride) * .057 + (idle ? .03 : .014) * (1 + bob)) + this.bounce;
+    const lift=Math.abs(stride)*.057+(idle?.021:.014)*(1+bob);
+    this.puppet.position.y=lift+this.bounce;
     this.puppet.rotation.z = -.057 * stride + (idle ? Math.sin(time * 1.75) * .031 : 0);
     this.puppet.rotation.x = walk * .10 + (grounded ? 0 : -.09);
     Helmet.rotation.z = idle ? -.078 + .046 * Math.sin(time * 1.5) : -.04 * stride;
@@ -253,9 +305,10 @@ export class Mochi {
       this.accessory.rotation.x=.05*walk*Math.cos(step*2);
     }
     for (const [side, boot] of [[1, BootL], [-1, BootR]]) {
-      boot.rotation.z=0;
+      boot.rotation.z=idle?-this.puppet.rotation.z:0;
       boot.rotation.x = grounded ? side * .67 * stride : side * .50;
-      boot.position.y = this.home[side === 1 ? 'BootL' : 'BootR'].y + Math.max(0, side * stride * .115);
+      const plant=idle?lift+side*.235*this.puppet.rotation.z+.003:0;
+      boot.position.y = this.home[side === 1 ? 'BootL' : 'BootR'].y + Math.max(0, side * stride * .115)-plant;
     }
     Paw.rotation.x = idle ? -.09 + bob * .08 : .57 * stride;
     const wave = Math.max(0, Math.sin(time * 1.17 - .68)) ** 4;

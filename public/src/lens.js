@@ -33,6 +33,7 @@ const grade=`
   uniform sampler2D frame;
   uniform sampler2D zBuffer;
   uniform sampler2D soft;
+  uniform sampler2D halfSoft;
   uniform vec2 nearFar;
   uniform vec2 pixel;
   uniform vec4 lens;
@@ -93,11 +94,48 @@ const grade=`
       }
     }
     if(strength<=.0)return color;
-    vec3 reflected=mix(texture2D(frame,hit).rgb,texture2D(soft,hit).rgb,.72);
+    vec3 reflected=mix(texture2D(frame,hit).rgb,texture2D(soft,hit).rgb,portraitFocus>0.?.89:.72);
     float fresnel=1.-clamp(dot(-normalize(p),surfaceNormal),0.,1.);
     vec3 tint=vec3(.37)+.67*color;
-    float shine=.205+.235*fresnel;
+    float shine=portraitFocus>0. ? .17+.27*fresnel : .205+.235*fresnel;
     return mix(color,reflected*tint+color*.21,shine*strength*fade);
+  }
+  // Out-of-focus highlights should keep the size of the aperture. Reject
+  // the in-focus subject on every tap to avoid a halo around the silhouette.
+  vec3 defocus(vec3 centre,float z){
+    float blur=clamp(1.-portraitFocus/max(portraitFocus,z-1.15),0.,1.);
+    if(blur<.07)return centre;
+    vec2 blade=vec2(.76,.65);
+    float radius=clamp(.0067/pixel.y,2.7,11.)*blur;
+    vec3 sum=centre*.34;
+    float weight=.34;
+    for(int i=0;i<14;i++) {
+      vec2 tap=screenUV+blade*pixel*radius*sqrt((float(i)+.68)/14.);
+      float w=smoothstep(portraitFocus+.90,portraitFocus+1.86,depth(tap));
+      vec3 value=texture2D(halfSoft,tap).rgb;
+      // Suppress isolated overexposed texels as the lens passes a lamp.
+      sum+=min(value,vec3(4.4))*w;
+      weight+=w;
+      blade=mat2(-.73737,.67549,-.67549,-.73737)*blade;
+    }
+    vec3 disc=sum/weight;
+    return mix(centre,disc,smoothstep(.03,.45,blur));
+  }
+  // Compress very bright glints as a colour, followed by a little film-like
+  // desaturation. Independent channel clipping turns sunset clouds yellow.
+  vec3 expose(vec3 c){
+    c=max(c,vec3(0.));
+    float y=dot(c,vec3(.2126,.7152,.0722));
+    c=mix(vec3(y),c,.979);
+    c*=.86+.194*smoothstep(.0,.196,y);
+    float peak=max(max(c.r,c.g),c.b);
+    if(peak>.52){
+      float d=peak-.52;
+      float shoulder=.52+.48*d/(d+.48);
+      c*=shoulder/peak;
+      c=mix(c,vec3(shoulder),1.-1./(1.+.331*d));
+    }
+    return c;
   }
   void main(){
     float z=depth(screenUV);
@@ -106,30 +144,20 @@ const grade=`
     vec3 haze=texture2D(soft,screenUV).rgb;
     vec3 n;
     float ao=contact(z,n);
-    if(portraitFocus<=0. && sampleColor.a<.95) {
+    if(sampleColor.a<.95) {
       sharp=reflectTurf(sharp,z,n,1.-sampleColor.a);
     }
     vec3 c=sharp*(1.-ao*vec3(1.,.88,.68));
-    if(portraitFocus>0.) {
-      // Keep the player, hats and podium sharp, soften just the far coast.
-      float bokeh=smoothstep(portraitFocus+2.,portraitFocus+22.,z);
-      c=mix(c,haze,.70*bokeh);
-    }
+    if(portraitFocus>0.)c=defocus(c,z);
     float high=max(haze.r,max(haze.g,haze.b));
-    vec3 bloom=max(haze-vec3(.39),vec3(0.))*smoothstep(.58,1.35,high);
-    c+=bloom*(.21+.32*blueHour)+max(sharp-1.18,vec3(0.))*.021;
+    vec3 bloom=max(haze-vec3(.54),vec3(0.))*smoothstep(.62,1.72,high);
+    c+=bloom/(1.+.39*high)*(.18+.18*blueHour);
     vec2 p=2.*screenUV-1.;
     float corners=dot(p,p);
-    float falloff=1.-.125*smoothstep(.25,2.,corners);
-    float light=dot(c,vec3(.2126,.7152,.0722));
-    c=mix(vec3(light),c,1.052);
-    c=max(vec3(.0),(c-.17)*1.058+.176);
-    c*=falloff*(1.04+.054*blueHour);
-    // A highlight shoulder preserves hue on very bright enamel and water.
-    vec3 over=max(c-.76,vec3(0.));
-    c=min(c,vec3(.76))+over/(1.+3.11*over);
+    float falloff=1.-.16*smoothstep(.03,2.,corners);
+    c=expose(c*falloff*mix(1.057,.99,blueHour));
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
-    c+=grain*.0026;
+    c+=grain*mix(.001,.008,smoothstep(.0,.38,c.g));
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
   }
@@ -155,7 +183,7 @@ export class Lens {
       vertexShader,fragmentShader:grade,depthTest:false,depthWrite:false,
       uniforms:{
         frame:{value:this.frame.texture},zBuffer:{value:this.frame.depthTexture},
-        soft:{value:this.blurred.texture},nearFar:{value:new T.Vector2()},
+        halfSoft:{value:this.small.texture},soft:{value:this.blurred.texture},nearFar:{value:new T.Vector2()},
         pixel:{value:new T.Vector2()},lens:{value:new T.Vector4()},
         portraitFocus:{value:0},blueHour:{value:0}
       }

@@ -1,6 +1,6 @@
 # SODA SPLASH!　ソーダスプラッシュ！
 
-[![ミント色の猫耳ロボット、モチとソーダピアの観覧車](public/assets/share.jpg)](https://maikuraiku.github.io/ink-rush-arena/)
+[![ミント色の猫耳ロボット、モチと海辺の桟橋](public/assets/share.jpg)](https://maikuraiku.github.io/ink-rush-arena/)
 
 **[ブラウザーで遊ぶ](https://maikuraiku.github.io/ink-rush-arena/)**
 
@@ -51,10 +51,14 @@
 
 | ソーダピア | 夕凪マリーナ | 星降るラグーン |
 |---|---|---|
-| ![日中の遊園地に面した広場](public/assets/court-0.webp) | ![夕日の港に挟まれた2本の高台](public/assets/court-1.webp) | ![ライトアップされた夜の海と星のジャンプ台](public/assets/court-2.webp) |
+| ![晴れた港と貨物コンテナのあるソーダピア](public/assets/court-0.webp) | ![夕日の港に挟まれた2本の高台](public/assets/court-1.webp) | ![ライトアップされた夜の海と星のジャンプ台](public/assets/court-2.webp) |
 | 真ん中の高台から見渡すか、露店のある両端を走り抜けるか。 | 左右の高台で射線を確保。中央の低い道には遮蔽物が並びます。 | 星を踏むと大ジャンプ。自分の色に潜って進むと、跳ばずに通過できます。 |
 
 「ラムネポップ」は連射しやすい万能型。「メロンシャワー」は5方向に飛ぶ近距離型。「レモンジェット」は遠くの相手に届く長射程型です。装備、視点の感度、効果音、自己ベストはブラウザーに保存されます。
+
+## 港の光とインクの動き
+
+昼の港、夕焼け、夜景は、実際の場所で撮影した光のデータを使っています。モチをロビーで回すと、バイザーや金属の縁に映る景色が変わります。対戦では弾の着水、ボム、潜水に応じてインクに波が広がります。波と細かな飛沫は演出用で、得点の計算は全員に共通の塗りマップを使います。
 
 ## 画質の設定
 
@@ -109,8 +113,9 @@ npm install --no-save --package-lock=false three@0.180.0 esbuild@0.25.12
 node tools/build-three.mjs
 ```
 
-## 使用ライブラリとフォント
+## 使用素材・ライブラリ・フォント
 
+- [Poly Haven の撮影素材一覧と再生成手順](ASSETS.md) ／ CC0
 - [Three.js r180 と付属のGLTFLoaderなど](public/vendor/three-LICENSE.txt) ／ MIT
 - [PeerJS 1.5.5](public/vendor/peerjs-LICENSE.txt) ／ MIT
 - [QR Code Generator 2.0.4](public/vendor/qr-LICENSE.txt) ／ MIT

@@ -31,18 +31,9 @@ function spunGold() {
 }
 
 function cup(){
-  const metal=new T.MeshStandardMaterial({color:'#ffbc38',metalness:.24,roughness:.23});
-  metal.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      vec3 gleam=reflect(normalize(-vViewPosition),normal);
-      float strip=smoothstep(.95,.989,cos(gleam.x*7.4+gleam.y*2.7+.72));
-      float sky=smoothstep(-.18,.18,gleam.y);
-      vec3 beach=mix(vec3(.62,.16,.008),vec3(1.21,.81,.20),sky);
-      float rim=pow(1.-max(0.,normal.z),2.);
-      outgoingLight=outgoingLight*.64+beach*.57+vec3(1.,.86,.46)*(strip*.73+rim*.95);
-      #include <opaque_fragment>
-    `);
-  };
+  const metal=new T.MeshStandardMaterial({
+    color:'#ffcd60',metalness:.89,roughness:.184,emissive:'#4b2b0a',emissiveIntensity:.31
+  });
   const bowl=spunGold().toNonIndexed();
   const goldParts=[bowl];
   for(const side of [-1,1]) {
@@ -65,14 +56,10 @@ function cup(){
     const a=Math.PI*i*.4;
     base.add('pennant','#ffdd65',.038*Math.sin(a),.626+.038*Math.cos(a),.30,.083,.104,.03,0,0,-a);
   }
-  for(let k=0;k<13;k++) {
-    const r=k<8?.175:.088,a=Math.PI*.25*k;
-    const d=.109+(k%3)*.029;
-    base.add('ball',k%3===1?'#fffcea':'#ffde62',Math.cos(a)*r,.772+(k<8?0:.078),Math.sin(a)*r,d,d,d);
-  }
-  base.add('ball','#fff9e2',0,.888,0,.15,.15,.15);
-  base.add('ball','#ffd658',.092,.975,-.036,.065,.065,.065);
-  prize.add(base.build());
+  const enamel=base.build();
+  enamel.material.metalness=.39;
+  enamel.material.roughness=.31;
+  prize.add(enamel);
   prize.position.set(0,0,.74);
   return prize;
 }

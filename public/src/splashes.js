@@ -20,45 +20,45 @@ function impactPlane(x,y,z) {
 }
 
 function crownMaterial() {
-  return new T.ShaderMaterial({
-    uniforms:{a:{value:new T.Color(PALETTE[0])},b:{value:new T.Color(PALETTE[1])}},
-    side:T.DoubleSide,
-    vertexShader:`
-      varying vec3 soda;
-      varying vec3 point;
-      varying vec2 shape;
-      uniform vec3 a,b;
-      void main() {
+  const m=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.18,flatShading:true});
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.a={value:new T.Color(PALETTE[0])};
+    shader.uniforms.b={value:new T.Color(PALETTE[1])};
+    shader.vertexShader='uniform vec3 a,b; varying vec3 splashShape;\n'+shader.vertexShader
+      .replace('#include <color_vertex>','vColor.xyz=mix(a,b,instanceColor.r);')
+      .replace('#include <begin_vertex>',`
         float age=instanceColor.b;
         float bias=instanceColor.g;
         float angle=6.2831853*uv.x;
         float crest=.5+.5*sin(6.*angle+bias*12.+.82*sin(3.*angle));
         float fringe=.5+.5*sin(4.*angle+12.*bias);
-        float height=(.26+.67*crest*crest+.31*fringe)*4.*age*(1.-age);
+        float height=(.236+.73*crest*crest+.24*fringe+.052*cos(17.*angle+bias*3.))*4.*age*(1.-age);
         float curl=smoothstep(.66,.93,uv.y)-.54*smoothstep(.90,1.,uv.y);
         float radius=(.21+.75*sqrt(age))*(.96+.14*fringe)+.13*uv.y*uv.y+.057*curl;
-        vec3 q=vec3(cos(angle)*radius,uv.y*height,sin(angle)*radius);
-        vec4 pos=modelViewMatrix*instanceMatrix*vec4(q,1.);
-        point=pos.xyz;
-        gl_Position=projectionMatrix*pos;
-        shape=vec2(uv.y,age);
-        soda=mix(a,b,instanceColor.r);
-      }`,
-    fragmentShader:`
-      varying vec3 soda;
-      varying vec3 point;
-      varying vec2 shape;
-      void main(){
-        float sink=smoothstep(.59,1.,shape.y)*.998;
-        vec3 n=normalize(cross(dFdx(point),dFdy(point)));
-        float reflection=pow(max(0.,dot(n,normalize(vec3(-.47,.54,.66)))),15.);
-        if(shape.x<sink)discard;
-        float froth=smoothstep(.79,.981,shape.x);
-        vec3 color=soda*(.71+.50*shape.x)+vec3(.44,.62,.58)*(reflection+.77*froth);
-        gl_FragColor=vec4(color,1.);
-        #include <colorspace_fragment>
-      }`
-  });
+        vec3 transformed=vec3(cos(angle)*radius,uv.y*height,sin(angle)*radius);
+
+        splashShape=vec3(uv.y,age,crest);
+      `);
+    shader.fragmentShader='varying vec3 splashShape;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float sink=smoothstep(.59,1.,splashShape.y)*.998;
+        if(splashShape.x<sink)discard;
+        float froth=smoothstep(.912,1.,splashShape.x);
+        diffuseColor.rgb=mix(diffuseColor.rgb*(.684+.22*splashShape.x),
+          vec3(.76,.91,.89),froth*(.32+.4*splashShape.z));
+      `)
+      .replace('#include <opaque_fragment>',`
+        float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.84);
+        outgoingLight+=diffuseColor.rgb*(.065+.43*edge);
+        #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+          vec3 env=getIBLRadiance(normalize(vViewPosition),normal,.132);
+          outgoingLight=mix(outgoingLight,env,.044+edge*.42);
+        #endif
+        #include <opaque_fragment>
+      `);
+  };
+  return m;
 }
 
 // Impact rings use one instanced draw for all four players. Splats on solid

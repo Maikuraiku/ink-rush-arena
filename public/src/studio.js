@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.js';
 import { addCoast, lighting, Toys } from './scenery.js';
 import { Mochi, loadMochi } from './toy.js';
 import { clamp } from './court.js';
+import { preparePort } from './radiance.js';
 import { podium } from './podium.js';
 import { Lens } from './lens.js';
 
@@ -10,6 +11,10 @@ export class Display {
     this.canvas = canvas;
     this.renderer = new T.WebGLRenderer({canvas, alpha:false, antialias:true, powerPreference:'high-performance'});
     this.renderer.outputColorSpace = T.SRGBColorSpace;
+    // On the direct (mobile) path apply a highlight shoulder in the
+    // material shaders. Offscreen scene passes stay in linear light.
+    this.renderer.toneMapping=T.NeutralToneMapping;
+    this.renderer.toneMappingExposure=1.085;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.renderer.info.autoReset = false;
@@ -81,74 +86,59 @@ export class Display {
   }
 }
 
-function carouselPaint() {
+function daisFinish() {
   const sheet=document.createElement('canvas');
   sheet.width=sheet.height=1024;
   const c=sheet.getContext('2d');
   c.translate(512,512);
-  const circle=(r,paint,start=0,end=Math.PI*2,width=0)=>{
-    c.beginPath();c.arc(0,0,r,start,end);
+  const circle=(r,paint,width=0)=>{
+    c.beginPath();c.arc(0,0,r,0,Math.PI*2);
     if(width){c.strokeStyle=paint;c.lineWidth=width;c.stroke();}
     else {c.fillStyle=paint;c.fill();}
   };
-  const floor=c.createRadialGradient(-73,-110,82,0,0,514);
-  floor.addColorStop(0,'#fff9e5');floor.addColorStop(.68,'#ffe8b7');
-  floor.addColorStop(1,'#ffba62');
-  circle(521,floor);
-  circle(501,'#fff9db');
-  circle(485,'#0ab5b8');
-  circle(461,'#65ecda');
-  circle(446,'#fff9dd');
-  circle(428,'#f1ce87');
-  circle(424,floor);
-  const tau=Math.PI*2;
-  c.lineCap='round';
-  for(let i=0;i<48;i++) {
-    const a=i*tau/48;
-    if(i%6!==0)circle(468,'#e8fff6',a-.027,a+.027,8);
-    if(i%6===0) {
-      c.save();c.rotate(a);c.translate(0,463);
-      circle(31,'#179ea5');circle(26,'#fff9d8');
-      c.fillStyle='#ffad23';c.beginPath();
-      for(let k=0;k<10;k++) {
-        const r=k%2===0?21:10;
-        c.lineTo(r*Math.sin(k*Math.PI/5),-r*Math.cos(k*Math.PI/5));
-      }
-      c.fill();c.restore();
-    }
-    if(i%6!==0 && i%6!==1)circle(398,'#fff9dc',a-.023,a+.023,6);
-    if(i%6===1)circle(398,'#fff9dc',a-.201,a-.057,6);
+  circle(516,'#293535');circle(503,'#b8beb8');circle(498,'#25292b');
+  circle(489,'#c88f2e');circle(478,'#353638');circle(449,'#1d2223');
+  circle(441,'#404847');
+  for(let i=-21;i<=21;i++)for(let j=-24;j<=24;j++){
+    const x=i*21+10.5*(j&1),y=j*18;
+    if(x*x+y*y>=424*424)continue;
+    c.save();c.translate(x,y);c.rotate(Math.PI/4);
+    c.fillStyle='#363b39';c.fillRect(-7,-3,14,6);
+    c.fillStyle='#505856';c.fillRect(-7,-3,14,2);
+    c.restore();
   }
-  circle(359,'#fffaf0',0,tau,4);
-  circle(348,'#fffaf0',0,tau,2);
+  for(let i=0;i<96;i++){
+    c.save();c.rotate(i*Math.PI/48);
+    if(i%8===0){
+      c.translate(0,465);circle(11,'#101c22');circle(7,'#969b9a');circle(4,'#202326');
+    }else{
+      c.fillStyle=i%4===0?'#e7ab35':'#bec2b8';c.fillRect(-2,457,4,i%4===0?18:10);
+    }
+    c.restore();
+  }
+  circle(350,'#9c9d91',2);
   const tex=new T.CanvasTexture(sheet);
   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
   return tex;
 }
 
+const deckHeight=.164;
 function pedestal() {
   const t=new Toys();
-  for (const [color,r,y,h] of [
-    ['#203863',1.59,-.474,.38],['#119baa',1.665,-.304,.18],
-    ['#ffe780',1.665,-.228,.06],['#ff8635',1.697,-.165,.106],
-    ['#fff3bf',1.7,-.09,.088],['#fff1d5',1.653,-.031,.054]
-  ]) t.add('disc',color,0,y,0,r*2,h,r*2);
+  for(const [color,r,y,h] of [
+    ['#18272a',1.645,-.144,.057],['#767f80',1.68,-.106,.036],
+    ['#1d2325',1.662,-.079,.061],['#c99546',1.674,-.046,.017],
+    ['#2b3339',1.687,-.027,.025],['#a6abb0',1.665,-.013,.018]
+  ])t.add('disc',color,0,y,0,r*2,h,r*2);
   for(let i=0;i<64;i++) {
     const a=Math.PI*i/32;
-    t.add('box',i%4===0?'#fff7bf':'#ffcc50',Math.sin(a)*1.697,-.164,Math.cos(a)*1.697,
-      .084,.105,.018,0,a);
+    t.add('box',i%8===0?'#fac058':'#101719',Math.sin(a)*1.665,-.073,Math.cos(a)*1.665,
+      .075,.042,.017,0,a);
   }
-  const base=t.build(false);
-  base.material.roughness=.38;
-  for(const [y,r,thickness,color] of [
-    [-.046,1.65,.05,0xfff6db],[-.217,1.673,.035,0xffdc67],[-.393,1.612,.04,0x44d9ca]
-  ]) {
-    const trim=new T.Mesh(new T.TorusGeometry(r,thickness,9,96),
-      new T.MeshStandardMaterial({color,roughness:.31,metalness:.06}));
-    trim.rotation.x=-Math.PI/2;trim.position.y=y;base.add(trim);
-  }
+  const base=t.build(true);
+  base.material.roughness=.31;base.material.metalness=.53;
   const plate=new T.Mesh(new T.CircleGeometry(1.65,96),
-    new T.MeshStandardMaterial({map:carouselPaint(),roughness:.61}));
+    new T.MeshStandardMaterial({map:daisFinish(),roughness:.52,metalness:.24}));
   plate.receiveShadow=true;
   plate.rotation.x=-Math.PI/2;
   base.add(plate);
@@ -174,7 +164,7 @@ function pedestal() {
   }));
   contact.rotation.x=-Math.PI/2;
   contact.position.y=.004;
-  base.add(contact);
+  base.position.y=deckHeight;
   return {base, contact, tick(time,yaw,rise) {
     plate.rotation.z=-time*.031;
     contact.rotation.set(-Math.PI/2,yaw,0,'YXZ');
@@ -182,89 +172,47 @@ function pedestal() {
   }};
 }
 
-function glints() {
-  const m=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,
-    vertexShader:`
-      varying vec2 v;
-      void main(){
-        v=uv*2.-1.;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      varying vec2 v;
-      void main(){
-        vec2 p=abs(v);
-        float rays=sqrt(p.x*1.13)+sqrt(p.y);
-        float spark=1.-smoothstep(.88,1.03,rays);
-        float haze=exp(-dot(p,p)*8.);
-        gl_FragColor=vec4(mix(vec3(1.,.77,.27),vec3(1.),spark),min(1.,spark+haze*.54));
-        #include <colorspace_fragment>
-      }`
-  });
-  const places=[[-1.00,1.73],[-1.24,1.50],[.91,1.88],[1.27,1.44],[.96,.66],
-    [-.87,.43],[-1.36,.85],[-2.15,.24],[1.63,1.1],[-3.1,.075],[1.19,.48]];
-  const stars=new T.InstancedMesh(new T.PlaneGeometry(1,1),m,places.length);
-  stars.frustumCulled=false;
-  const transform=new T.Object3D();
-  return {stars,update(time,hop){
-    for(let i=0;i<places.length;i++){
-      const [x,y]=places[i];
-      const phase=time*1.87+3.73*i;
-      const light=.5+.5*Math.sin(phase);
-      const jump=Math.sin(hop*Math.PI);
-      const size=(.083+.075*(i%3))*(light**4+.70*jump);
-      transform.position.set(x*(1+jump*.10),y+.036*Math.cos(phase)+jump*.17,-.04);
-      transform.scale.setScalar(size);
-      transform.rotation.z=.29*Math.sin(phase+1.7);
-      transform.updateMatrix();
-      stars.setMatrixAt(i,transform.matrix);
+// Foil confetti is one batched draw. Each strip drifts sideways with a
+// rolling motion, leaving a clear space in front of the winning players.
+function foil() {
+  const count=96;
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshStandardMaterial({
+    side:T.DoubleSide,roughness:.34,metalness:.53
+  }),count);
+  mesh.frustumCulled=false;
+  const palette=['#f9c13a','#ff637e','#12d3b6','#d4edff','#ffa442'];
+  const piece=new T.Object3D();
+  for(let i=0;i<count;i++)mesh.setColorAt(i,new T.Color(palette[i%5]));
+  const still=matchMedia('(prefers-reduced-motion:reduce)');
+  mesh.visible=false;
+  return {mesh,update(t){
+    if(still.matches)t=2.8;
+    for(let i=0;i<count;i++){
+      const side=i%2?-1:1;
+      const a=1.83*i+t*(3.54+.242*(i%7));
+      const y=4.91-(t*(.8+.101*(i%8))+i*1.637)%5.;
+      const x=side*(.19+(i%11)*.254+.24*Math.sin(a*.7));
+      const z=Math.abs(x)>1.96?.74-.61*(i%6):-1.26-.26*(i%5);
+      piece.position.set(x,y,z+.11*Math.cos(a*.72));
+      piece.rotation.set(a,.63*a,.124*a);
+      piece.scale.set(.027,.078,1);
+      piece.updateMatrix();
+      mesh.setMatrixAt(i,piece.matrix);
     }
-    stars.instanceMatrix.needsUpdate=true;
+    mesh.instanceMatrix.needsUpdate=true;
   }};
 }
 
-function bubbleMaterial() {
-  return new T.ShaderMaterial({
-    transparent: true, depthWrite:false,
-    vertexShader:`
-      varying vec3 n;
-      void main(){
-        n=normalMatrix*normal;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      varying vec3 n;
-      void main(){
-        vec3 norm=normalize(n);
-        float edge=pow(1.-abs(norm.z),1.45);
-        float shine=smoothstep(.969,.978,dot(norm,normalize(vec3(-.49,.59,.63))));
-        float tiny=smoothstep(.994,.997,dot(norm,normalize(vec3(-.18,.75,.69))));
-        float kiss=smoothstep(.939,.989,dot(norm,normalize(vec3(.50,-.75,.40))));
-        float arc=smoothstep(.73,.89,-norm.x*.7+norm.y*.52);
-        vec3 rainbow=.53+.47*cos(vec3(.02,2.12,4.20)+norm.z*9.+2.1*norm.y);
-        vec3 soap=mix(vec3(.13,.96,1.),vec3(1.,.47,.75),1.-smoothstep(-.83,.06,norm.y));
-        vec3 c=mix(soap,rainbow,.52);
-        c=mix(c,vec3(1.),clamp(shine+tiny+edge*.88+arc*.44,0.,1.));
-        gl_FragColor=vec4(c,clamp(.09+edge+shine+tiny+kiss*.55+arc*.54,0.,.99));
-        #include <colorspace_fragment>
-      }`
-  });
-}
-
 export async function studio(display) {
-  await loadMochi();
+  await Promise.all([loadMochi(),preparePort(display.renderer)]);
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(36, 1, .058, 220);
   const updateCoast = addCoast(scene,true);
   const light=lighting(scene,true);
   const actor=new Mochi();
-  const plinth=pedestal(), glitter=glints();
-  scene.add(plinth.base, actor.root, glitter.stars);
-  const bubbles = new T.InstancedMesh(new T.SphereGeometry(1,20,14),bubbleMaterial(),12);
-  bubbles.frustumCulled=false;
-  const transform=new T.Object3D();
-  scene.add(bubbles);
+  const plinth=pedestal(),confetti=foil();
+  scene.add(plinth.base,plinth.contact,actor.root,confetti.mesh);
+  plinth.base.visible=false;
   let yaw = -.34, target = -.34, action = -100, last = 0, dressing=false;
   let awards=null, resultsPanel=null;
   function resize() {
@@ -278,8 +226,8 @@ export async function studio(display) {
       const width=side?rect.left:w,height=side?h:rect.top;
       const scale=Math.min(Math.max(1,width)/5.30,Math.max(1,height)/3.48);
       const distance=h/(2*scale*Math.tan(Math.PI/10));
-      camera.position.set(0,1.14+distance*.155,distance);
-      camera.lookAt(0,1.16,0);
+      camera.position.set(0,deckHeight+1.14+distance*.155,distance);
+      camera.lookAt(0,deckHeight+1.16,0);
       camera.setViewOffset(w,h,Math.round(.5*(w-width)),Math.round(.5*h-.51*height),w,h);
       camera.updateProjectionMatrix();
       updateCoast.refresh();
@@ -306,12 +254,13 @@ export async function studio(display) {
       resultsPanel=panel;
       if(panel) {
         awards??=podium(scene,plinth.contact);
+        awards.group.position.y=deckHeight;
         awards.setPlayers(players);
       }
       if(awards)awards.group.visible=!!panel;
       plinth.base.scale.set(panel?1.48:1,1,panel?1.24:1);
       plinth.contact.visible=actor.root.visible=!panel;
-      glitter.stars.scale.setScalar(panel?1.39:1);
+      plinth.base.visible=confetti.mesh.visible=!!panel;
       this.setStage(stage);
       resize();
     },
@@ -338,18 +287,7 @@ export async function studio(display) {
         actor.animate(time, {idle:true});
       }
       plinth.tick(time,actor.root.rotation.y,actor.bounce);
-      glitter.update(time,hop);
-      for (let i=0;i<bubbles.count;i++) {
-        const side=i%2?1:-1;
-        const x=side*(1.24+(i%5)*.33)+.11*Math.sin(time*.72+i);
-        const y=(time*(.13+i%3*.025)+i*1.612)%5.6-1.45;
-        const radius=.052+(i*13%7)*.028;
-        transform.position.set(resultsPanel?x*1.42:x,y,-.54-(i%4)*.39);
-        transform.scale.setScalar(radius);
-        transform.updateMatrix();
-        bubbles.setMatrixAt(i,transform.matrix);
-      }
-      bubbles.instanceMatrix.needsUpdate = true;
+      if(resultsPanel)confetti.update(time);
       display.draw(scene,camera);
     }
   };
