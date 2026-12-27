@@ -27,6 +27,16 @@ export function skyDome(lobby) {
       ${ambience}
       uniform float lobby;
       varying vec3 direction;
+      // Keep the sun and moon circular at the edges of wide-angle views.
+      vec2 skyDisc(vec3 ray, vec3 centre) {
+        vec3 v=mat3(viewMatrix)*ray, c=mat3(viewMatrix)*centre;
+        float angular=distance(ray,centre);
+        if(c.z>-.27 || v.z>-.23)return vec2(angular,0.);
+        vec2 offset=c.xy/c.z-v.xy/v.z;
+        float distanceOnScreen=length(offset);
+        float radius=mix(distanceOnScreen,angular,smoothstep(.1,.32,angular));
+        return offset*(radius/max(.000001,distanceOnScreen));
+      }
       float stars(vec2 uv, float frequency, float density) {
         vec2 cell=floor(uv*frequency);
         float h=randomAt(cell);
@@ -51,11 +61,20 @@ export function skyDome(lobby) {
           float streak=.71+.16*sin(151.*a.x-clock*.53)+.13*sin(a.x*293.+clock*.35);
           float veil=smoothstep(-.052,.025,curtain)*exp(-max(0.,curtain)*14.);
           c+=mix(vec3(.27,.048,.37),vec3(.022,.27,.30),.5+.5*sin(a.x*8.+clock*.3))*veil*streak;
-          float moon=length(d-normalize(vec3(mix(.556,-.53,lobby),mix(.139,.11,lobby),-1.)));
+          vec2 orbit=skyDisc(d,normalize(vec3(mix(.556,-.53,lobby),mix(.139,.11,lobby),-1.)));
+          float moon=length(orbit);
           c+=vec3(.16,.29,.42)*exp(-moon*10.);
           c+=vec3(.41,.64,.75)*exp(-abs(moon-.039)*90.);
-          c=mix(c,vec3(1.,.95,.71),1.-smoothstep(.037,.039,moon));
-          c+=vec3(.74,.91,1.)*(stars(a,20.,.65)+stars(a,42.,.34)*.60)*smoothstep(.0,.10,y)*smoothstep(.039,.055,moon);
+          if(moon<.044) {
+            vec2 m=orbit/.042;
+            float pits=1.-smoothstep(.146,.175,length(m-vec2(.47,-.18)));
+            pits+=1.-smoothstep(.071,.095,length(m-vec2(.23,-.51)));
+            pits+=1.-smoothstep(.098,.118,length(m-vec2(-.41,.46)));
+            vec3 pearl=mix(vec3(1.13,.84,.41),vec3(1.25,1.15,.82),.5+.5*m.y);
+            pearl-=vec3(.034,.094,.105)*pits;
+            c=mix(c,pearl,1.-smoothstep(.041,.043,moon));
+          }
+          c+=vec3(.74,.91,1.)*(stars(a,20.,.65)+stars(a,42.,.34)*.60)*smoothstep(.0,.10,y)*smoothstep(.043,.055,moon);
           // A short shooting star, with a long quiet interval between passes.
           float pass=mod(clock,12.);
           vec2 tail=a-vec2(.17-.39*pass,.294-.128*pass);
@@ -67,7 +86,7 @@ export function skyDome(lobby) {
           c=mix(c,vec3(.27,.087,.48),smoothstep(.097,.37,y));
           c=mix(c,vec3(.052,.038,.28),smoothstep(.3,.77,y));
           vec3 sunDir=normalize(vec3(mix(.29,-.51,lobby),mix(.127,.103,lobby),-1.));
-          float sun=distance(d,sunDir);
+          float sun=length(skyDisc(d,sunDir));
           c+=vec3(.75,.47,.15)*exp(-6.*sun)+vec3(.47,.36,.24)*exp(-24.*sun);
           c=mix(c,vec3(1.,1.,.795),1.-smoothstep(.043,.046,sun));
           c+=vec3(.13,.09,.08)*pow(max(0.,dot(d,sunDir)),12.)*exp(-abs(y-.127)*120.);

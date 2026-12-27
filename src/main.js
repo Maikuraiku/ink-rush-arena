@@ -99,7 +99,16 @@ function customize(){
   bindSensitivity();
 }
 
+function closePodium(){
+  if(dialog!=='results')return;
+  resultsResize.disconnect();
+  showroom.present(null,null,settings.stage);
+}
+const resultsResize=new ResizeObserver(()=>{
+  if(dialog==='results')showroom.resize();
+});
 function show(name, title, body, canClose=true) {
+  closePodium();
   dialog=name;
   modal.dataset.view=name;
   $('close-form').hidden=!canClose;
@@ -109,6 +118,7 @@ function show(name, title, body, canClose=true) {
   panel.scrollTop=0;
 }
 function hide() {
+  closePodium();
   if(dialog==='wardrobe'){
     document.body.classList.remove('dressing');
     showroom.dressing(false);
@@ -430,6 +440,11 @@ function results(match, playerId) {
     (canRepeat?'<button class="chunky yellow" id="again">もう一度遊ぶ</button>':'')+
     '<button id="back" class="pill">ロビーに戻る</button></div>',false);
   $('result-map').getContext('2d').drawImage($('map'),0,0);
+  const pair=draw?[match.players[0],match.players[2]]:
+    match.players.filter(p=>p.team===(won?mine:1-mine));
+  showroom.present(modal,pair,match.options.stage);
+  resultsResize.observe(modal);
+  previousHomeTime=0;
   if(won) {
     const confetti=document.createElement('div');
     confetti.className='confetti';
@@ -541,9 +556,8 @@ function loop(now) {
   if(dialog||!gameplay)navigatePad(pad,modal,dialog,dismiss);
   else if(pad?.menu)pause();
   else gameplay.setPad(pad);
-  if(gameplay) {
-    gameplay.frame(now,dt);
-  } else if (!document.hidden && now-previousHomeTime>30) {
+  if(gameplay)gameplay.frame(now,dt);
+  if((!gameplay||dialog==='results') && !document.hidden && now-previousHomeTime>30) {
     previousHomeTime=now;
     showroom.draw(now*.001);
   }
