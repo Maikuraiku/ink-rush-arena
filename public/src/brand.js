@@ -1,0 +1,91 @@
+const marks = {
+  adjust: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>',
+  fizz: '<path d="M3 12h7M4 8h3M4 16h3"/><circle cx="15" cy="12" r="3.1"/><circle cx="20" cy="6" r="1"/>',
+  fan: '<path d="M3 12h5m2-2 6-6m-4 8h8m-10 2 6 6"/><circle cx="5" cy="12" r="2"/>',
+  jet: '<path d="M2 10h10l-4 4h14M4 15h1M19 9l1-3"/>',
+  bolt: '<path d="m14 2-10 12h7l-1 8 10-12h-7z" stroke-linejoin="round"/>',
+  help: '<circle cx="12" cy="12" r="9.3"/><path d="M9.2 9a2.8 2.8 0 1 1 4.7 2.1c-1.1.8-1.9 1.1-1.9 2.6m0 3h.01"/>',
+  sound: '<path d="M11 4 6 9H3v6h3l5 5zM15 8a5 5 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/>',
+  muted: '<path d="M11 4 6 9H3v6h3l5 5zM16 9l6 6m0-6-6 6"/>',
+  full: '<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/>',
+  pad: '<path d="M7 6c-3 .2-4 2.8-4.7 6.3-.8 3.4-1.2 6.7 1 6.9 1.7.2 3.5-1.8 4.9-3.4h7.6c1.4 1.6 3.2 3.6 4.9 3.4 2.2-.2 1.8-3.5 1-6.9C21 8.8 20 6.2 17 6c-2.5-.2-3.2.6-5 .6S9.5 5.8 7 6Z"/><path d="M7.5 9.1v4.2m-2.1-2.1h4.2m5.3.9h.16m2.74-2.16h.16"/>',
+  friends: '<circle cx="8.5" cy="8" r="3.4"/><path d="M2 19c0-3.4 2.7-5.6 6.5-5.6S15 15.6 15 19zM15 5c4.7-.2 4.9 6.4.3 6.3m2.3 2.6c2.5.7 4.3 2.3 4.4 5.1h-3.5"/>',
+  pin: '<path d="M19.4 9.5C19.4 14 12 21 12 21S4.6 14 4.6 9.5a7.4 7.4 0 1 1 14.8 0Z"/><circle cx="12" cy="9.5" r="2.4"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  pause: '<path stroke-width="4" d="M8 5v14m8-14v14"/>',
+  bomb: '<circle cx="10" cy="14" r="7"/><path d="m13 7 2-3 3 2-2 3m2-6 1-1m2 4 1-1M6 13l1-2"/>',
+  jump: '<path d="M5 13 12 5l7 8m-7-8v13M5 21h14"/>',
+  drop: '<path d="M19 14a7 7 0 1 1-14 0c0-3 4-8 7-12 3 4 7 9 7 12Zm-10 1c.3 1.3 1 2 2.4 2.4"/>',
+  aim: '<circle cx="12" cy="12" r="7"/><path d="M12 1v5m11 6h-5M12 23v-5M1 12h5"/><circle cx="12" cy="12" r="1.25"/>',
+  copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V3H3v13h5"/>'
+};
+export function icon(name) {
+  return '<svg aria-hidden="true" class="icon" viewBox="0 0 24 24">' + marks[name] + '</svg>';
+}
+export function drawIcons() {
+  document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
+}
+
+// A two-colour sticker with individually tilted letters. Render at 2x to keep the outline smooth.
+export async function drawLogo(canvas) {
+  await document.fonts.load('1000 200px Nunito');
+  const g = canvas.getContext('2d');
+  g.setTransform(2,0,0,2,0,0);
+  g.clearRect(0,0,576,310);
+  g.translate(283,148);
+  g.rotate(-.085);
+  g.textAlign='center';
+  g.textBaseline='alphabetic';
+  g.lineJoin='round';
+  const navy='#123454', paper='#fffdf2';
+  function line(word, size, y, width, light, dark, angles) {
+    g.font='1000 '+size+'px Nunito, sans-serif';
+    const widths = [...word].map(c => g.measureText(c).width);
+    const spacing = -size*.029;
+    const total = widths.reduce((a,b)=>a+b,0)+spacing*(word.length-1);
+    const scaleX = width/total;
+    let x = -total/2;
+    const letters = widths.map((w,i)=>{
+      const pos=x+w/2;
+      x+=w+spacing;
+      return [word[i],pos,angles[i]||0];
+    });
+    g.save();
+    g.scale(scaleX,1);
+    for (const [stroke, dy, color] of [[27,6,navy],[25,0,navy],[19,0,paper],[9,4,navy],[7,0,navy],[2,0,dark],[0,-1,light]]) {
+      for (const [letter,cx,angle] of letters) {
+        g.save();
+        g.translate(cx, y+dy);
+        g.rotate(angle);
+        g.lineWidth=stroke||1;
+        g.strokeStyle=color;
+        if(stroke)g.strokeText(letter,0,0);
+        else {
+          const grad=g.createLinearGradient(0,-size*.65,0,3);
+          grad.addColorStop(0,light); grad.addColorStop(.7,dark); grad.addColorStop(1,dark);
+          g.fillStyle=grad; g.fillText(letter,0,0);
+        }
+        g.restore();
+      }
+    }
+    g.restore();
+  }
+  function drop(x,y,scale,angle,color) {
+    g.save();g.translate(x,y);g.rotate(angle);g.scale(scale,scale);
+    g.beginPath();g.moveTo(0,20);g.bezierCurveTo(-5,8,-14,-3,-11,-11);
+    g.bezierCurveTo(-9,-22,9,-22,11,-11);g.bezierCurveTo(14,-3,5,8,0,20);
+    for (const [w,c] of [[10,navy],[5,paper]]){g.strokeStyle=c;g.lineWidth=w;g.stroke();}
+    g.fillStyle=color;g.fill();
+    g.fillStyle=paper;g.beginPath();g.ellipse(-4,-10,2.35,4,.63,0,Math.PI*2);g.fill();g.restore();
+  }
+  drop(-209,-81,.83,-.65,'#28e0cc');
+  drop(-236,-53,.55,-1.06,'#ffdb54');
+  drop(208,-67,.95,.70,'#ff6a91');
+  drop(235,-41,.53,1.25,'#24d7ca');
+  line('SODA',141,-14,364,'#6ff5df','#12d0c6',[-.07,.07,-.04,.09]);
+  line('SPLASH!',124,80,477,'#ff94a6','#ff557b',[-.12,-.055,.03,-.04,.075,.01,.08]);
+  g.font='1000 21px Nunito,"Yu Gothic UI",system-ui,sans-serif';
+  g.lineWidth=8;g.strokeStyle=paper;g.fillStyle=navy;
+  const jp='ソーダスプラッシュ！';
+  g.letterSpacing='2px';g.strokeText(jp,0,128);g.fillText(jp,0,128);
+}

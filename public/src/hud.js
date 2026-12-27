@@ -1,0 +1,150 @@
+import { PALETTE, WIDTH, LENGTH, COLS, ROWS, covers, clamp } from './court.js';
+import { BOMB_RELOAD,RUSH_TIME } from './match.js';
+import { sound } from './effects.js';
+import { GUNS } from './gear.js';
+
+const $=id=>document.getElementById(id);
+
+export class Hud {
+  constructor(id, touch) {
+    this.id=id;
+    this.touch=touch;
+    this.map=$('map');
+    this.ctx=this.map.getContext('2d');
+    this.floor=document.createElement('canvas');
+    this.floor.width=COLS;
+    this.floor.height=ROWS;
+    this.tiles=this.floor.getContext('2d');
+    this.pixels=this.tiles.createImageData(COLS,ROWS);
+    this.fills=[[245,239,217],[16,213,193],[255,85,123]];
+    this.saved=-1;
+    this.nextMap=0;
+    this.lastCount=null;
+    this.lastSec=-1;
+    this.hitUntil=0;
+    this.hurtUntil=0;
+    this.tipUntil=0;
+    this.instructions=touch?'左で移動　右で視点操作　照準ボタンで連射':'マウスで狙い、左クリックで連射';
+    $('game').classList.toggle('touch',touch);
+    $('game').classList.toggle('second',id>=2);
+    $('shout').hidden=$('toast').hidden=true;
+    $('danger').hidden=true;
+  }
+  hit(now) { this.hitUntil=now+155; }
+  hurt(source,now) {
+    if(![0,1,2,3].includes(source))return;
+    this.threat=source;
+    this.hurtUntil=now+910;
+  }
+  notify(text, now, duration=1400) {
+    $('toast').hidden=false;
+    $('toast').textContent=text;
+    this.tipUntil=now+duration;
+  }
+  drawMap(match,now) {
+    if(this.nextMap>now&&!match.finished)return;
+    this.nextMap=now+107;
+    if(this.saved!==match.paint.version) {
+      this.saved=match.paint.version;
+      const data=this.pixels.data, grid=match.paint.grid;
+      for(let i=0;i<grid.length;i++) {
+        const rgb=this.fills[grid[i]],j=i*4;
+        data[j]=rgb[0];data[j+1]=rgb[1];data[j+2]=rgb[2];data[j+3]=255;
+      }
+      this.tiles.putImageData(this.pixels,0,0);
+    }
+    const g=this.ctx, w=this.map.width,h=this.map.height;
+    g.save();g.translate(w/2,h/2);
+    if(this.id>=2)g.rotate(Math.PI);
+    g.drawImage(this.floor,-w/2,-h/2,w,h);
+    g.scale(w/WIDTH,h/LENGTH);
+    g.fillStyle='#738a99';
+    for(const b of covers)g.fillRect(b.x-b.w*.5,b.z-b.d*.5,b.w,b.d);
+    const me=match.players[this.id];
+    if(!match.finished)for(const p of match.players) {
+      if(p.dead>0||(p.diving&&p.team!==me.team))continue;
+      g.save();g.translate(p.x,p.z);g.rotate(p.yaw);
+      g.beginPath();
+      if(p.id===this.id) {
+        g.moveTo(0,-2.2);g.lineTo(1.53,1.39);g.lineTo(0,.87);g.lineTo(-1.53,1.39);g.closePath();
+      } else g.arc(0,0,1.04,0,Math.PI*2);
+      g.fillStyle=p.id===this.id?'#fffbe7':PALETTE[p.team];g.fill();
+      g.strokeStyle='#142d4a';g.lineWidth=.47;g.stroke();
+      g.restore();
+    }
+    g.restore();
+  }
+
+  draw(match, now) {
+    const me=match.players[this.id];
+    const seconds=match.remaining;
+    if(seconds!==this.lastSec) {
+      this.lastSec=seconds;
+      $('clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+      $('clock').classList.toggle('last',seconds<=10);
+      if(seconds>0&&seconds<=5)sound.play('tick');
+    }
+    this.drawMap(match,now);
+    for(const team of [0,1]) {
+      const prefix=team?'peach':'mint';
+      const percent=match.paint.percent(team).toFixed(1)+'%';
+      if($(prefix+'-score').textContent!==percent) {
+        $(prefix+'-score').textContent=percent;
+        $(prefix+'-line').style.width=percent;
+      }
+    }
+    $('hp').style.transform='scaleX('+clamp(me.hp/100,0,1)+')';
+    $('ink').style.transform='scaleX('+clamp(me.ink/100,0,1)+')';
+    $('hit-edge').style.opacity=String(Math.min(1,me.hurt*.93));
+    const danger=$('danger');
+    danger.hidden=me.dead>0||now>=this.hurtUntil;
+    if(!danger.hidden) {
+      const opp=match.players[this.threat];
+      const direction=Math.atan2(opp.x-me.x,me.z-opp.z)-me.yaw;
+      danger.style.transform='translate(-50%,-50%) rotate('+direction+'rad)';
+      danger.style.opacity=String(Math.min(1,(this.hurtUntil-now)*.003));
+    }
+    $('bomb-ready').textContent=me.cooldown>0?Math.ceil(me.cooldown)+'s':'ボム';
+    $('bomb').style.setProperty('--ready',(1-me.cooldown/BOMB_RELOAD)*360+'deg');
+    $('bomb').classList.toggle('reloading',me.cooldown>0);
+    const charged=me.charge>=100,active=me.rush>0;
+    if(charged&&!this.charged&&me.dead<=0){
+      this.notify(this.touch?'雷マークでソーダラッシュ！':'E でソーダラッシュ！',now,1790);
+      sound.play('refill');
+    }
+    this.charged=charged;
+    $('rush').classList.toggle('charged',charged);
+    $('rush').classList.toggle('active',active);
+    $('rush').style.setProperty('--charge',360*(active?me.rush/RUSH_TIME:me.charge/100)+'deg');
+    $('rush-ready').textContent=active?Math.ceil(me.rush)+'s':charged?'MAX':Math.floor(me.charge)+'%';
+    $('ink-amount').textContent=active?'∞':Math.round(me.ink)+'%';
+    $('reticle').hidden=me.diving||me.dead>0||match.time<0;
+    $('reticle').classList.toggle('empty',me.ink<GUNS[me.gun].cost);
+    $('reticle').classList.toggle('tagged',now<this.hitUntil);
+    $('reticle').classList.toggle('wide',me.gun===1);
+    $('reticle').classList.toggle('jet',me.gun===2);
+    const countdown=Math.ceil(-match.time);
+    let text='';
+    if(match.time<0) {
+      text=String(Math.max(1,countdown));
+      if(countdown!==this.lastCount){
+        sound.play('tick');this.lastCount=countdown;
+      }
+    } else if(match.time<.75) {
+      text='GO!';
+      if(this.lastCount!==0) {
+        sound.play('go');this.lastCount=0;
+        this.notify(this.instructions,now,3000);
+      }
+    } else if(me.dead>0)text='復活まで '+Math.ceil(me.dead);
+    $('shout').hidden=!text;
+    if(text!==$('shout').textContent) {
+      $('shout').textContent=text;
+      $('shout').classList.toggle('respawn',me.dead>0);
+    }
+    if(me.ink<Math.max(6,GUNS[me.gun].cost) && me.dead<=0 && !me.diving) {
+      this.notify(this.touch?'自分の色でしずくボタンを長押し':'自分の色で Shift を長押ししてインク補充',now,450);
+    }
+    if(now>=this.tipUntil || me.dead>0)$('toast').hidden=true;
+  }
+}

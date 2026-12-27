@@ -1,103 +1,174 @@
-import { createServer } from "node:http";
-import { DatabaseSync } from "node:sqlite";
-import { stat } from "node:fs/promises";
-import { createReadStream } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { extname, resolve, sep } from "node:path";
-import { networkInterfaces } from "node:os";
-import { spawn } from "node:child_process";
-import { handleRoom } from "./server/room.mjs";
+// Optional LAN server. GitHub Pages uses the browser's WebRTC transport instead.
+import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { join, extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomBytes, randomInt } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
+import { spawn } from 'node:child_process';
 
-const assets = fileURLToPath(new URL("./public/", import.meta.url));
-const sqlite = new DatabaseSync(":memory:");
-sqlite.exec(`CREATE TABLE ink_rooms (
-  code TEXT PRIMARY KEY,
-  host_key TEXT NOT NULL,
-  guest_key TEXT,
-  phase TEXT NOT NULL DEFAULT 'waiting',
-  expires_at INTEGER NOT NULL,
-  host_seen INTEGER NOT NULL,
-  guest_seen INTEGER NOT NULL DEFAULT 0,
-  host_seq INTEGER NOT NULL DEFAULT 0,
-  guest_seq INTEGER NOT NULL DEFAULT 0,
-  host_packet TEXT,
-  guest_packet TEXT
-);
-CREATE INDEX ink_rooms_expiry ON ink_rooms(expires_at);`);
-const db = {
-  prepare(query) {
-    const prepared = sqlite.prepare(query);
-    return {
-      bind(...params) {
-        return { first: () => prepared.get(...params), run: () => prepared.run(...params) };
-      }
-    };
+const assets = fileURLToPath(new URL('./public/', import.meta.url));
+const formats = {
+  '.js':'text/javascript; charset=utf-8', '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8',
+  '.glb':'model/gltf-binary', '.jpg':'image/jpeg', '.webp':'image/webp', '.png':'image/png',
+  '.svg':'image/svg+xml', '.ttf':'font/ttf', '.woff2':'font/woff2', '.txt':'text/plain; charset=utf-8'
+};
+const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const clients = new Map();
+const rooms = new Map();
+
+function reply(res, status, data) {
+  res.writeHead(status, { 'Content-Type':'application/json', 'Cache-Control':'no-store' });
+  res.end(JSON.stringify(data));
+}
+function notify(client, packet) {
+  if (!client) return;
+  if (client.stream && !client.stream.destroyed) {
+    if (client.stream.writableLength < 150000 || packet.packet?.type !== 'frame') client.stream.write('data: ' + JSON.stringify(packet) + '\n\n');
+  } else if (client.pending.length < 15) client.pending.push(packet);
+}
+function leave(client) {
+  const room = rooms.get(client.code);
+  if (!room) return;
+  if(client.seat!==0) {
+    const i=room.findIndex(c=>c.token===client.token);
+    if(i<0)return;
+    room.splice(i,1);
+    notify(room[0],{action:'left',from:client.seat});
+    client.stream?.end();
+    clients.delete(client.token);
+    return;
   }
-};
-const types = {
-  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-  ".json": "application/json", ".png": "image/png", ".webp": "image/webp",
-  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml",
-  ".ico": "image/x-icon", ".woff2": "font/woff2", ".ttf": "font/ttf", ".mp3": "audio/mpeg"
-};
-const argv = process.argv.slice(2);
-const option = (key, fallback) => argv.includes(key) ? argv[argv.indexOf(key) + 1] : fallback;
-const port = Number(option("--port", process.env.PORT || "4173"));
-const host = option("--host", process.env.HOST || (process.env.PORT ? "0.0.0.0" : "127.0.0.1"));
+  rooms.delete(client.code);
+  for (const member of room) {
+    if (member !== client) notify(member, {action:'left',from:0});
+    member.stream?.end();
+    clients.delete(member.token);
+  }
+}
+async function relay(req, res, url) {
+  if (req.method === 'GET') {
+    const member = clients.get(url.searchParams.get('key'));
+    if (!member) { res.writeHead(204); res.end(); return; }
+    member.stream?.end();
+    member.stream = res;
+    member.seen = Date.now();
+    res.writeHead(200, { 'Content-Type':'text/event-stream', 'Connection':'keep-alive', 'Cache-Control':'no-store' });
+    res.write(': connected\n\n');
+    for (const packet of member.pending.splice(0)) notify(member, packet);
+    res.on('close', () => {
+      if (member.stream === res) { member.stream = null; member.seen = Date.now(); }
+    });
+    return;
+  }
+  if (req.method !== 'POST') return reply(res, 405, {});
+  if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return reply(res, 403, {});
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 50000) return reply(res, 413, {});
+    chunks.push(chunk);
+  }
+  let data;
+  try { data = JSON.parse(Buffer.concat(chunks).toString()); } catch { return reply(res, 400, {}); }
+  if (data?.action === 'open' || data?.action === 'join') {
+    let code = String(data.code || '').toUpperCase();
+    if (data.action === 'open') {
+      if (rooms.size >= 120) return reply(res, 503, { error:'ルームが混み合っています。' });
+      do { code = Array.from({length:6}, () => alphabet[randomInt(alphabet.length)]).join(''); } while (rooms.has(code));
+      rooms.set(code, []);
+    }
+    const room = rooms.get(code);
+    if (!room) return reply(res, 404, {error:'ルームが見つかりません。コードを確認してください。'});
+    if (room.locked) return reply(res, 409, {error:'対戦中です。次の試合までお待ちください。'});
+    if (room.length >= 4) return reply(res, 409, {error:'このルームは満員です。'});
+    const seat=[0,1,2,3].find(n=>room.every(member=>member.seat!==n));
+    const token = randomBytes(24).toString('hex');
+    const member = { code, seat, token, seen:Date.now(), pending:[], stream:null };
+    clients.set(token, member);
+    room.push(member);
+    if (seat!==0) notify(room[0], {action:'joined',from:seat});
+    const lanHost=host==='0.0.0.0' && ['127.0.0.1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+      ? localAddresses()[0] : undefined;
+    return reply(res, 200, {code, token, seat, lanHost});
+  }
+  const member = clients.get(data?.key);
+  // A final input and the unload beacon can be in flight when the host leaves.
+  if (!member) return reply(res, 200, data?.action==='leave'?{}:{error:'ルームは終了しました。'});
+  member.seen = Date.now();
+  if (data.action === 'leave') leave(member);
+  else if (data.packet?.type) {
+    const room=rooms.get(member.code);
+    const packet=data.packet;
+    if(member.seat===0) {
+      if(packet.type==='start')room.locked=true;
+      if(packet.type==='again')room.locked=false;
+      for(const other of room) {
+        if(other.seat===0||data.to!==undefined&&other.seat!==data.to)continue;
+        notify(other,{from:0,packet});
+      }
+    } else notify(room[0],{from:member.seat,packet});
+  }
+  return reply(res, 200, {});
+}
+setInterval(() => {
+  for (const client of clients.values()) {
+    if (client.stream) client.stream.write(': ping\n\n');
+    else if (Date.now() - client.seen > 16000) leave(client);
+  }
+}, 5000).unref();
+
 const server = createServer(async (req, res) => {
   try {
-    const url = new URL(req.url || "/", `http://${req.headers.host}`);
-    if (url.pathname === "/api/room") {
-      const chunks = [];
-      let length = 0;
-      for await (const chunk of req) {
-        length += chunk.length;
-        if (length > 120_000) { res.writeHead(413); res.end(); return; }
-        chunks.push(chunk);
-      }
-      const request = new Request(url, { method: req.method, headers: req.headers,
-        body: ["GET", "HEAD"].includes(req.method) ? undefined : Buffer.concat(chunks) });
-      const result = await handleRoom(request, db);
-      res.writeHead(result.status, Object.fromEntries(result.headers));
-      res.end(await result.text());
-      return;
-    }
-    if (!["GET", "HEAD"].includes(req.method)) { res.writeHead(405); res.end(); return; }
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/room') return await relay(req, res, url);
     const path = decodeURIComponent(url.pathname);
-    const filename = resolve(assets, "." + (path === "/" ? "/index.html" : path));
-    if (!filename.startsWith(resolve(assets) + sep) || !(await stat(filename)).isFile()) {
-      res.writeHead(404); res.end(); return;
-    }
-    res.writeHead(200, { "Content-Type": types[extname(filename).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-cache", "X-Ink-Room-Relay": "1" });
-    if (req.method === "HEAD") res.end();
-    else createReadStream(filename).on("error", () => res.destroy()).pipe(res);
-  } catch (failure) {
-    const status = failure.code === "ENOENT" || failure.code === "ENOTDIR" ? 404 : 500;
-    if (status === 500) console.error(failure);
-    if (!res.headersSent) res.writeHead(status);
-    res.end();
+    if (path === '/ping') return reply(res, 200, {app:'Soda Splash'});
+    if (!['GET','HEAD'].includes(req.method)) return reply(res, 405, {});
+    const filename = resolve(join(assets, path === '/' ? 'index.html' : path));
+    if (!filename.startsWith(resolve(assets) + sep) || !(await stat(filename)).isFile()) return reply(res, 404, {});
+    res.writeHead(200, {
+      'Content-Type': formats[extname(filename)] || 'application/octet-stream',
+      'X-Soda-LAN':'1', 'Cache-Control':'no-cache', 'X-Content-Type-Options':'nosniff'
+    });
+    if (req.method === 'HEAD') res.end();
+    else createReadStream(filename).on('error', () => res.destroy()).pipe(res);
+  } catch (error) {
+    if (res.headersSent) res.end();
+    else reply(res, error.code === 'ENOENT' ? 404 : 400, {});
   }
 });
-server.on("error", failure => {
-  console.error(failure.code === "EADDRINUSE"
-    ? `ポート ${port} は使用中です。別のポートを指定してください（--port 4174）。`
-    : failure.message);
-  process.exitCode = 1;
-});
+function flag(name, fallback) {
+  const index = process.argv.indexOf(name);
+  return index === -1 ? fallback : process.argv[index + 1];
+}
+function localAddresses() {
+  const nets=Object.entries(networkInterfaces()).flatMap(([name,list])=>
+    (list||[]).filter(item=>item.family==='IPv4'&&!item.internal&&
+      /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(item.address)).map(item=>({
+        ip:item.address,
+        rank:(/virtual|^vEthernet|VMware|WSL|VPN|Tailscale|Hyper-V/i.test(name)?10:0)+
+          (item.address.startsWith('192.168.')?0:1)
+      })));
+  return nets.sort((a,b)=>a.rank-b.rank).map(item=>item.ip);
+}
+const host = flag('--host', process.env.HOST || '127.0.0.1');
+const port = Number(flag('--port', process.env.PORT || 4173));
+server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? 'ポートが使用中です。--port 4174 などを指定してください。' : e.message); process.exitCode = 1; });
 server.listen(port, host, () => {
-  const boundPort = server.address().port;
-  const localHost = ["::", "0.0.0.0"].includes(host) ? "127.0.0.1" : host;
-  const localURL = `http://${localHost.includes(":") ? "[" + localHost + "]" : localHost}:${boundPort}/`;
-  console.log(`INK RUSH • ${localURL}`);
-  if (["::", "0.0.0.0"].includes(host)) {
-    const addresses = new Set(Object.values(networkInterfaces()).flat()
-      .filter(net => net && net.family === "IPv4" && !net.internal).map(net => net.address));
-    for (const address of addresses) console.log(`同じWi-Fi・LANから  http://${address}:${boundPort}/`);
+  const p = server.address().port;
+  const local = 'http://127.0.0.1:' + p + '/';
+  console.log('SODA SPLASH!  ' + local);
+  if (host === '0.0.0.0') {
+    for (const nic of Object.values(networkInterfaces()).flat()) {
+      if (nic.family === 'IPv4' && !nic.internal) console.log('同じネットワークから  http://' + nic.address + ':' + p + '/');
+    }
   }
-  if (process.platform === "win32" && argv.includes("--open")) {
-    const browser = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", localURL], { detached: true, stdio: "ignore", windowsHide: true });
-    browser.on("error", () => console.log(`ブラウザーで開いてください。 ${localURL}`));
-    browser.unref();
+  if (process.argv.includes('--open') && process.platform === 'win32') {
+    const child = spawn('rundll32.exe', ['url.dll,FileProtocolHandler',local], {detached:true,stdio:'ignore',windowsHide:true});
+    child.on('error', () => console.log(local));
+    child.unref();
   }
 });
