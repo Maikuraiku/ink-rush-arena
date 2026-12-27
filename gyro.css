@@ -17,10 +17,11 @@
   position:absolute; left:0; top:calc(100% + 6px); width:max-content; max-width:min(360px,90vw); font-size:13px;
   padding:9px 13px; line-height:1.5; border-radius:7px; color:#fff1ba; background:#072331eb; font-weight:750;
 }
+/* Keep reset below the 180 × 252 minimap, including portrait tablets. */
 #gyro-center {
-  position:absolute; left:var(--edge); top:calc(var(--top) + clamp(102px,13.5vw,188px));
+  position:absolute; left:var(--edge); top:calc(var(--top) + var(--map-width) * 1.4 + 12px);
   display:flex; align-items:center; gap:4px; background:#092536dd; color:white; border:1px solid #eefeff5c;
-  font-weight:900; font-size:12px; min-height:40px; padding:7px; border-radius:8px; z-index:2;
+  font-weight:900; font-size:12px; min-height:44px; padding:7px; border-radius:8px; z-index:2;
 }
 #gyro-center .icon { width:20px; height:20px; }
 #game:not(.touch) #gyro-center { display:none; }
@@ -76,7 +77,7 @@ dialog[data-view=transmit] { width:min(655px,94vw); }
   #gyro-box button { height:36px; font-size:13px; }
   #gyro-box #gyro .icon { width:19px; height:19px; }
   #gyro-state { font-size:11px; }
-  #gyro-center { padding:6px 7px; min-height:34px; top:calc(var(--top) + 91px); }
+  #gyro-center { padding:6px 7px; min-width:44px; justify-content:center; }
   #gyro-center span { display:none; }
 }
 @media (min-width:720px) and (max-width:930px) and (orientation:landscape) {
@@ -138,7 +139,6 @@ dialog[data-view=transmit] { width:min(655px,94vw); }
 @media(max-width:730px),(max-height:515px) {
   #game.touch .meters { top:calc(var(--top) + 70px); }
   #game.touch #toast { top:max(29%,calc(var(--top) + 114px)); }
-  #game.touch #gyro-center { top:calc(var(--top) + 96px); }
 }
 @media(max-height:540px) and (orientation:landscape) {
   #home .start-panel { top:49.7%; width:min(46vw,68dvh); }
