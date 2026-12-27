@@ -6,7 +6,8 @@
   --alt: #193950;
 }
 #game>* { position: absolute; }
-#game .icon { pointer-events: none; }
+/* Route holds and drags through the HUD to the play surface or its buttons. */
+#game > :not(button, #touch-controls), #game button > *, #stick > * { pointer-events: none; }
 #menu { top: var(--top); right: var(--edge); z-index: 3; }
 .hit-edge { inset: 0; background: radial-gradient(ellipse at center, transparent 51%, #ff3f6770 89%, #fa3155ca 100%); pointer-events: none; }
 #danger {

@@ -4,6 +4,7 @@ import { sound } from './effects.js';
 import { NAMES, PALETTE, COURTS, clamp } from './court.js';
 import { GUNS, DIFFICULTIES } from './gear.js';
 import { StandardPad,navigatePad } from './pad.js';
+import { protectControls } from './gestures.js';
 import { HATS,hatId,hatList } from './wardrobe.js';
 import { openRoom, playerFor } from './room.js';
 
@@ -363,6 +364,8 @@ async function scanRoom(){
 async function shareRoom() {
   const url=inviteURL();
   const label=$('copy-info');
+  label.classList.remove('manual-copy');
+  label.textContent='';
   if (['127.0.0.1','localhost'].includes(url.hostname)) {
     label.textContent='同じWi-Fiの相手には、起動画面のLAN用URLとこのコードを送ってください。';
   }
@@ -377,7 +380,7 @@ async function shareRoom() {
     }
     if(label.isConnected) label.textContent='コピーしました。'+label.textContent.replace(/^コピーしました。/,'');
   } catch {
-    label.textContent='招待リンク　'+url.href;label.style.userSelect='text';
+    label.textContent='招待リンク　'+url.href;label.classList.add('manual-copy');
   }
 }
 
@@ -455,6 +458,7 @@ function results(match, playerId) {
 function startBattle() {
   if (gameplay || !gameModule)return;
   hide();
+  document.getSelection()?.removeAllRanges();
   home.hidden=true;
   $('game').hidden=false;
   document.body.classList.add('playing');
@@ -472,6 +476,7 @@ function toggleSound() {
   sound.unlock();sound.play('tap');
 }
 function bind() {
+  protectControls(document);
   $('dress').onclick=dressUp;
   $('custom').onclick=customize;
   $('location').onclick=customize;

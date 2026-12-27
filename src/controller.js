@@ -53,24 +53,22 @@ export class Controller {
     const stopMouse=e=>{if(e.button===0&&e.pointerType!=='touch')this.mouseShoot=false;};
     on(document,'mouseup',stopMouse);
     on(document,'pointerup',stopMouse);
-    on(el,'contextmenu',e=>e.preventDefault());
 
     on(el,'pointerdown',e=>{
       if(!this.active || e.target.closest('#menu'))return;
       this.padMode(false);
+      e.preventDefault();
       if(e.pointerType!=='touch' && e.pointerType!=='pen') {
         if(this.touch){this.touch=false;el.classList.remove('touch');}
         if(e.target.closest('#bomb')) { this.bomb++;return; }
         if(e.target.closest('#rush')) { this.rush=true;return; }
         if(e.button!==0 && e.button!==2)return;
-        e.preventDefault();
         if(e.button===0) this.mouseShoot=this.tapShoot=true;
         if(!this.touch&&!this.locked)this.capture();
         this.drag.set(e.pointerId,{kind:'look',x:e.clientX,y:e.clientY});
         if(!this.locked)el.setPointerCapture?.(e.pointerId);
         return;
       }
-      e.preventDefault();
       if(!this.touch){this.touch=true;el.classList.add('touch');}
       const button=e.target.closest('.ability');
       let kind=button?.id;
