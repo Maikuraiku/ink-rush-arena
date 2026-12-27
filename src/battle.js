@@ -1,0 +1,152 @@
+import { Match, STEP } from './match.js';
+import { Pier } from './pier.js';
+import { Hud } from './hud.js';
+import { Controller } from './controller.js';
+import { Link } from './sync.js';
+import { sound } from './effects.js';
+import { playerFor } from './room.js';
+import { setStage } from './court.js';
+
+export function start({display, room, team, onPause, onResult, touch, options={}}) {
+  const seats=room?room.members.slice():[0];
+  const player=seat=>playerFor(seat,seats,team);
+  const id=player(room?.seat||0);
+  const localTeam=Math.floor(id/2);
+  setStage(options.stage);
+  const match=new Match(Boolean(room));
+  for(const p of match.players) {
+    const seat=seats.find(s=>player(s)===p.id);
+    p.bot=seat===undefined;
+    p.seat=seat;
+    p.gun=p.bot?(p.id%2?1:0):(options.loadout?.[seat]||0);
+  }
+  match.options=options;
+  const me=match.players[id];
+  const pier=new Pier(display,id,match.players);
+  const hud=new Hud(id,touch);
+  const control=new Controller(document.getElementById('game'),me.yaw,touch,onPause);
+  control.sensitivity=options.sensitivity||1;
+  const guest=Boolean(room && !room.host);
+  const links=new Map();
+  if(guest)links.set(0,new Link(room,match,id,player(0)));
+  else if(room)for(const seat of seats.slice(1))links.set(seat,new Link(room,match,id,player(seat),seat));
+  const link=links.get(0);
+  let active=true, paused=false, over=false;
+  let last=performance.now(), accrued=0, lastHud=0;
+  let respawns=0, wasDiving=false, onGround=true, filled=true;
+  control.capture();
+  function animate(now, visible) {
+    if(!active)return;
+    const raw=(now-last)/1000;
+    if(raw<0)return;
+    last=now;
+    const dt=Math.min(raw,room?1.35:.32);
+    if ((paused && !room) || over) {
+      if(over&&!guest)for(const target of links.values())target.send(now,null,[]);
+      return;
+    }
+    control.updateAngles(Math.min(.1,dt));
+    hud.touch=control.touch;
+    accrued+=dt;
+    const input=control.read();
+    if (accrued>=STEP) {
+      if(input.jump && me.grounded && me.dead<=0 && match.time>=0)sound.play('jump');
+      if(guest)link.input(input);
+      control.consume();
+    }
+    let first=true;
+    while(accrued>=STEP && !match.finished) {
+      const tickInput=first?input:{...input,jump:false,bomb:false,rush:false};
+      if(guest)link.predict(tickInput,STEP);
+      else {
+        const inputs=[];
+        inputs[id]=tickInput;
+        for(const target of links.values())inputs[target.other]=target.remoteInput(now);
+        match.step(STEP,inputs);
+      }
+      first=false;
+      accrued-=STEP;
+    }
+    if(respawns!==me.respawnSerial){
+      respawns=me.respawnSerial;
+      control.yaw=localTeam===0?0:Math.PI;
+      control.pitch=-.115;
+      pier.first=true;
+    }
+    if(me.diving && !wasDiving)sound.play('dive');
+    if(me.grounded&&!onGround&&me.dead<=0)sound.play('land');
+    if(me.diving&&!filled&&me.ink>=99)sound.play('refill');
+    if(me.ink<82)filled=false;
+    if(me.ink>=99)filled=true;
+    onGround=me.grounded;
+    wasDiving=me.diving;
+    const effects=match.events.splice(0);
+    for(const target of links.values())target.send(now,input,effects);
+    if(visible) {
+      for(const event of effects) {
+        pier.effect(event);
+        if(event.type==='hit'&&event.source===id){hud.hit(now);sound.play('hit');}
+        if(event.type==='fire'||event.type==='blast') {
+          const dx=event.x-me.x,dz=event.z-me.z,distance=Math.hypot(dx,dz);
+          const pan=(dx*Math.cos(control.yaw)+dz*Math.sin(control.yaw))/Math.max(1,distance);
+          const gun=match.players[event.id]?.gun||0;
+          if(event.type==='blast')sound.play('bomb',Math.max(.18,1-distance/23),pan);
+          else if(event.id===id)sound.play(['spray','fan','jet'][gun]);
+          else if(distance<12)sound.play(['spray','fan','jet'][gun],.28*(1-distance/12),pan);
+        }
+        if(event.type==='throw'&&event.id===id)sound.play('toss');
+        if(event.type==='rush'&&event.id===id){
+          hud.notify('ソーダラッシュ！ 5秒間インク使い放題',now,1630);
+          sound.play('rush');
+        }
+        if(event.type==='pop') {
+          sound.play('pop');
+          if(event.source===id)hud.notify('ライバルをシャボン玉にした！',now);
+          else if(event.team===localTeam&&event.id!==id)hud.notify('なかまがライバルを倒した！',now);
+        }
+        if(event.type==='hit' && event.id===id) {
+          hud.hurt(event.source,now);
+          sound.play('hurt');
+        }
+      }
+      if(now-lastHud>=46 || match.finished) {hud.draw(match,now);lastHud=now;}
+      display.sample(raw);
+      if(display.canvas.width!==Math.floor(display.size.w*display.size.dpr))pier.resize();
+      pier.draw(match,control,now,Math.min(dt,.15));
+    }
+    if(match.finished) {
+      over=true;
+      if(!visible)hud.drawMap(match,now);
+      control.suspend();
+      onResult(match,id);
+    }
+  }
+  const background=room?setInterval(()=>{
+    if(document.hidden)animate(performance.now(),false);
+  },150):0;
+  return {
+    get over(){return over;},
+    sensitivity(value){control.sensitivity=value;},
+    accept(packet,from){links.get(from)?.accept(packet,performance.now());},
+    drop(seat){
+      const ally=match.players[player(seat)];
+      if(!ally||ally.id===id)return;
+      if(!guest)links.delete(seat);
+      ally.bot=true;
+      ally.mind.goalTime=0;
+      hud.notify('友だちが退出しました。ボットが引き継ぎます。',performance.now(),2300);
+    },
+    resize(){
+      pier.resize();
+      if(paused||over)pier.draw(match,control,performance.now(),0);
+    },
+    frame(now){animate(now,true);},
+    pause(){paused=true;control.suspend();},
+    resume(){paused=false;last=performance.now();control.resume();},
+    dispose(){
+      active=false;
+      if(background)clearInterval(background);
+      control.dispose();pier.dispose();
+    }
+  };
+}

@@ -1,43 +1,90 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#151619">
-<title>INK RUSH | バトルロビー</title><meta name="description" content="ライムとピンクのインクで街を塗り合う、90秒の陣取りバトル。ボット戦や友だちとのオンライン対戦で遊ぼう。"><link rel="icon" href="favicon.svg"><link rel="stylesheet" href="style.css">
-<script defer src="game.js"></script><script defer src="vendor/peerjs.min.js"></script><script defer src="peer-room.js"></script><script defer src="network.js"></script><script defer src="lobby.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#91e4fa">
+  <title>SODA SPLASH! | ソーダスプラッシュ！</title>
+  <meta name="description" content="猫耳ロボットのモチと海辺のソーダピアを塗り合おう。ブラウザーで遊べる90秒の3Dインクバトル。">
+  <meta property="og:title" content="SODA SPLASH!｜ソーダスプラッシュ！">
+  <meta property="og:description" content="海辺のステージをソーダで塗り合う90秒の3D対戦。ひとりでも、友だち2〜4人でも。">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:image" content="https://maikuraiku.github.io/ink-rush-arena/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="./assets/mark.svg">
+  <link rel="apple-touch-icon" href="./assets/icon.png">
+  <link rel="preload" href="./assets/nunito.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./soda.css">
+  <link rel="stylesheet" href="./arena.css">
+  <script type="module" src="./src/main.js"></script>
 </head>
 <body>
-<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-<symbol id="inkmark" viewBox="0 0 68 57"><path fill="currentColor" d="M4 28 15 20l-5-6 13 1 3-7 5 6 10-12 1 9 13-6-4 11 12-3-5 9 7 1-13 9-3 10-6-2-7 12-3-9-12 7 3-10-14 2 5-9-13 1 10-6z"/><path fill="#141516" d="M18 25q8-5 18-4l-6 10q-11 6-12-6m21-4 12-2-4 10q-3 6-12 3z"/><path fill="#fff" d="m25 25 4-1-2 4-3 1zm16-2 4-1-2 4-3 1z"/><path fill="currentColor" d="m8 43-4 5-3-2 3-5zm47-6 6-3 3 1-4 4z"/></symbol>
-<symbol id="vol" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
-<symbol id="mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 9l6 6m0-6-6 6"/></symbol>
-<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.7 2.7 0 1 1 4.5 2.2c-1.4.8-2 1.2-2 2.6m0 2.5h.1"/></symbol>
-<symbol id="focus" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
-<symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></symbol>
-<symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.5"/><path d="M10 2h4m-2 0v4m5 2 2-2m-7 5v4"/></symbol>
-<symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h7m5 0h6M3 17h3m5 0h10"/><circle cx="12" cy="7" r="2.6"/><circle cx="8.5" cy="17" r="2.6"/></symbol>
-<symbol id="pad" viewBox="0 0 24 24"><path d="M8 6c-2.7 0-4 1.8-4.6 4L1.9 16c-.8 3.4 1.7 4.6 3.8 2.5L9 15h6l3.3 3.5c2.1 2.1 4.6.9 3.8-2.5l-1.5-6C20 7.8 18.7 6 16 6c-2 0-2.4.6-4 .6S10 6 8 6Z"/><path d="M7.7 8.8v4M5.7 10.8h4m5.6-.7h.1m2.5 2h.1"/></symbol>
-<symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19v-1a6 6 0 0 1 12 0v1zm13-14a3 3 0 0 1 0 6m1 3c2.5.3 4 2.1 4 4.5"/></symbol>
-<symbol id="keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.3m3.2 0h.3m3.2 0h.3m3.2 0h.3M6 12h.3m3.2 0h.3m3.2 0h.3m3.2 0h.3M8 15h8"/></symbol>
-<symbol id="mouse" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 2v9H6m6 0h6"/></symbol>
-<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-<symbol id="pin" viewBox="0 0 24 24"><path d="M19 9c0 5-7 12-7 12S5 14 5 9a7 7 0 1 1 14 0Z"/><circle cx="12" cy="9" r="2"/></symbol>
-<symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></symbol>
-<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/></symbol>
-</svg>
-<header class="topbar"><div class="top-inner"><div class="brand" aria-label="インクラッシュ"><svg class="brand-mark"><use href="#inkmark"/></svg><span>INK<span class="brand-accent">RUSH</span></span></div><div class="top-tools"><button id="helpBtn" class="utility"><svg class="icon"><use href="#help"/></svg><span>遊び方</span></button><i class="top-divider"></i><button id="soundBtn" class="utility" aria-pressed="true" title="効果音を切り替え"><svg class="icon"><use href="#vol"/></svg><span>SOUND ON</span></button></div></div></header>
-<main id="lobby" class="shell">
-<div class="lobby-title"><div class="title-group"><div class="eyebrow"><i class="triple"></i> バトルロビー</div><h1>BATTLE LOBBY<span>.</span></h1></div><div class="ready"><i></i> READY TO PLAY</div></div>
-<div class="lobby-grid">
-<section class="stage-card" aria-labelledby="stageName"><img class="stage-art" src="arena.jpg" alt="ライムとピンクのインクが飛び交う、クロマ・ヤードの屋上アリーナ"><div class="stage-shade"></div><div class="stage-top"><span class="stage-tag"><svg class="icon"><use href="#focus"/></svg> STAGE PREVIEW</span><button id="expandStage" class="expand" title="ステージ画像を拡大" aria-label="ステージ画像を拡大"><svg class="icon"><use href="#focus"/></svg></button></div><div class="stage-caption"><span class="stage-kicker"><svg class="icon"><use href="#pin"/></svg> バトルステージ</span><h2 id="stageName">CHROMA YARD</h2><span class="stage-jp">クロマ・ヤード</span></div><i class="card-stripes"></i></section>
-<section class="setup-panel" aria-labelledby="setup-title"><div class="panel-heading"><svg class="icon"><use href="#sliders"/></svg><h2 id="setup-title">バトル設定</h2></div>
-<p class="field-title">プレイモード</p><div class="modes" role="group" aria-label="プレイモード">
-<button class="mode active" id="solo" aria-pressed="true"><span class="mode-icon"><svg class="icon"><use href="#pad"/></svg></span><span><strong>ソロバトル</strong><small>ボットと対戦</small></span><i class="radio"></i></button>
-<button class="mode" id="online" aria-pressed="false"><span class="mode-icon"><svg class="icon"><use href="#people"/></svg></span><span><strong>オンライン対戦</strong><small>友だちとルームで対戦</small></span><i class="radio"></i></button></div>
-<div class="match-info"><div><span><svg class="icon"><use href="#flag"/></svg>ルール</span><b>ナワバリバトル</b></div><div><span><svg class="icon"><use href="#timer"/></svg>制限時間</span><b>90 秒</b></div></div>
-<button class="primary launch" id="launch"><span class="play"></span><span id="launchLabel">バトル開始</span></button>
-</section></div>
-<section class="controls" aria-label="操作ガイド"><div class="controls-heading"><span class="control-icon"><svg class="icon"><use href="#keyboard"/></svg></span><div><strong>操作ガイド</strong><small>CONTROLS</small></div></div><div class="key-item"><span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>移動</span></div><div class="key-item"><svg class="icon key-mouse"><use href="#mouse"/></svg><span>狙う・撃つ</span></div><div class="key-item"><kbd class="space">SPACE</kbd><span>インクに潜る</span></div><div class="touch-legend">左側で移動 ／ 右側で狙って撃つ</div></section>
-</main>
-<section id="match" hidden aria-label="バトル画面"><div class="battle-shell"><div class="battle-top"><div class="battle-name"><span class="eyebrow"><i class="triple"></i> ナワバリバトル</span><strong>CHROMA YARD</strong></div><b id="clock" class="clock">1:30</b><button id="exitGame" class="small-btn">退出</button></div><div class="arena-wrap"><canvas id="arena" aria-label="クロマ・ヤードのバトルフィールド"></canvas><div class="respawn" id="respawn" hidden></div></div><div class="battle-bottom"><div class="ink-hud"><span id="teamName">ライム</span> <span>インク</span><div class="ink-track"><i id="inkBar"></i></div><b id="inkNum">100%</b></div><div class="score-hud"><i></i><b id="limeScore">0%</b><span>VS</span><b id="pinkScore">0%</b><i></i></div><button id="diveBtn">潜る</button></div></div></section>
-<dialog id="dialog"><div class="modal-box"><button class="dialog-close" id="closeDialog" aria-label="閉じる"><svg class="icon"><use href="#close"/></svg></button><div id="modalContent"></div></div></dialog>
-</body></html>
+  <canvas id="world" aria-label="ソーダピアの3Dアリーナ"></canvas>
+  <div id="loading" class="splash">
+    <div class="loading-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p id="load-message" role="status">ソーダピアを準備中…</p>
+    <button class="pill" id="reload" hidden>再読み込み</button>
+  </div>
+  <main id="home" hidden>
+    <div class="toolbar">
+      <button class="pill custom" id="custom" data-icon="adjust" aria-label="カスタム">カスタム</button>
+      <button class="pill help" id="help" data-icon="help">あそびかた</button>
+      <button class="pill square" id="sound" data-icon="sound" aria-label="効果音をオフ" aria-pressed="true"></button>
+      <button class="pill square" id="full" data-icon="full" aria-label="全画面表示"></button>
+    </div>
+    <div class="start-panel">
+      <h1 aria-label="SODA SPLASH! ソーダスプラッシュ！"><canvas id="title-art" width="1152" height="620" aria-hidden="true"></canvas></h1>
+      <div class="start-options">
+        <button class="chunky yellow" id="solo" data-icon="pad">ひとりで遊ぶ</button>
+        <button class="chunky cream" id="friends" data-icon="friends">友だちと対戦</button>
+      </div>
+    </div>
+    <div id="pet" role="button" tabindex="0" aria-label="キャラクターのモチ。ドラッグまたは左右キーで回転"></div>
+    <div class="team-picker" role="group" aria-label="ひとりプレイとルーム作成時のチーム">
+      <button class="choice mint" id="mint" aria-pressed="true"><i></i>ミント</button>
+      <button class="choice peach" id="peach" aria-pressed="false"><i></i>ピーチ</button>
+    </div>
+    <button class="stage-label" id="location"><span data-icon="pin"><span id="current-stage">ソーダピア</span></span><i></i><span id="current-gun">ラムネポップ</span><i></i><span>2 vs 2</span><i></i><span>90秒</span></button>
+  </main>
+  <section id="game" aria-label="対戦" hidden>
+    <div class="hit-edge" id="hit-edge"></div>
+    <div class="clock-wrap">
+      <div class="scores"><strong id="mint-score">0.0%</strong><span id="clock">1:30</span><strong id="peach-score">0.0%</strong></div>
+      <div class="coverage"><i id="mint-line"></i><i id="peach-line"></i></div>
+    </div>
+    <button id="menu" class="pill square" data-icon="pause" aria-label="メニューを開く"></button>
+    <div id="map-box"><canvas id="map" width="180" height="252" aria-label="インクの塗り状況"></canvas></div>
+    <div id="reticle" aria-hidden="true"><i></i></div>
+    <div id="danger" aria-hidden="true" hidden></div>
+    <div id="shout" role="status" hidden></div>
+    <div id="toast" role="status" hidden></div>
+    <div class="meters">
+      <div class="team-face" id="team-face"><i></i><i></i></div>
+      <div class="resources">
+        <div class="health"><i id="hp"></i></div>
+        <div class="tank"><i id="ink"></i></div>
+      </div>
+      <b id="ink-amount">100%</b>
+    </div>
+    <div class="key-strip">
+      <span><kbd>WASD</kbd> 移動</span><span><kbd>左クリック</kbd> 撃つ</span><span><kbd>Shift</kbd> 潜る</span><span><kbd>Space</kbd> ジャンプ</span>
+    </div>
+    <button id="bomb" class="ability" data-icon="bomb" aria-label="ソーダボム"><b id="bomb-key">Q</b><span id="bomb-ready">ボム</span></button>
+    <button id="rush" class="ability" data-icon="bolt" aria-label="ソーダラッシュ"><b id="rush-key">E</b><span id="rush-ready">0%</span></button>
+    <div id="touch-controls">
+      <div id="stick"><i></i></div>
+      <button id="jump" class="ability" data-icon="jump" aria-label="ジャンプ"></button>
+      <button id="dive" class="ability" data-icon="drop" aria-label="潜る"></button>
+      <button id="fire" class="ability" data-icon="aim" aria-label="インクを撃つ"></button>
+    </div>
+  </section>
+  <dialog id="modal" aria-labelledby="modal-title">
+    <form method="dialog" id="close-form"><button id="close" class="pill square" aria-label="閉じる" data-icon="close"></button></form>
+    <div id="panel"></div>
+  </dialog>
+  <noscript>遊ぶにはブラウザーのJavaScriptを有効にしてください。</noscript>
+</body>
+</html>
