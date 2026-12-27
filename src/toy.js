@@ -285,7 +285,9 @@ export class Mochi {
     this.puppet.visible = !diving;
     if (diving) return;
     const walk = Math.min(1, speed / 3);
-    const stride = Math.sin(step) * walk;
+    const stride=grounded?Math.sin(step)*walk:0;
+    const rise=grounded?0:clamp((motion.vy||0)/9,-1,1);
+    const tuck=grounded?0:1-.55*Math.abs(rise);
     const bob = Math.sin(time * 2.6);
     const blinkAt = (time + this.team * .6) % 4.9;
     const blink = Math.max(0,1-Math.abs(blinkAt-3.34)/.103,
@@ -294,8 +296,8 @@ export class Mochi {
     Eyes.position.x = idle ? .015*Math.sin(time*1.85) : 0;
     const lift=Math.abs(stride)*.057+(idle?.021:.014)*(1+bob);
     this.puppet.position.y=lift+this.bounce;
-    this.puppet.rotation.z = -.057 * stride + (idle ? Math.sin(time * 1.75) * .031 : 0);
-    this.puppet.rotation.x = walk * .10 + (grounded ? 0 : -.09);
+    this.puppet.rotation.z = -.075*stride-.11*tuck + (idle ? Math.sin(time * 1.75) * .031 : 0);
+    this.puppet.rotation.x=walk*.138-(grounded?0:.106+rise*.19);
     Helmet.rotation.z = idle ? -.078 + .046 * Math.sin(time * 1.5) : -.04 * stride;
     Helmet.rotation.x = idle ? -.06 + bob * .018 : -pitch * .45;
     Helmet.rotation.y = idle ? Math.sin(time * .9) * .061 : 0;
@@ -306,13 +308,13 @@ export class Mochi {
     }
     for (const [side, boot] of [[1, BootL], [-1, BootR]]) {
       boot.rotation.z=idle?-this.puppet.rotation.z:0;
-      boot.rotation.x = grounded ? side * .67 * stride : side * .50;
+      boot.rotation.x=grounded?side*.74*stride:side*(.56+.32*tuck)+rise*.23;
       const plant=idle?lift+side*.235*this.puppet.rotation.z+.003:0;
-      boot.position.y = this.home[side === 1 ? 'BootL' : 'BootR'].y + Math.max(0, side * stride * .115)-plant;
+      boot.position.y = this.home[side === 1 ? 'BootL' : 'BootR'].y + Math.max(0,side*stride*.122)+tuck*(side>0?.20:.11)-plant;
     }
-    Paw.rotation.x = idle ? -.09 + bob * .08 : .57 * stride;
+    Paw.rotation.x=idle?-.09+bob*.08:.67*stride-.39*rise;
     const wave = Math.max(0, Math.sin(time * 1.17 - .68)) ** 4;
-    Paw.rotation.z = idle ? .24 + wave * (1.20 + .29 * Math.sin(time * 14)) : .12;
+    Paw.rotation.z = idle ? .24 + wave * (1.20 + .29 * Math.sin(time * 14)) : .12+.81*tuck;
     Paw.position.z = this.home.Paw.z + (idle ? .155*wave : 0);
     Blaster.rotation.x = idle ? -.105 + bob * .045 : -clamp(pitch, -.48, .62) - this.kick * .26;
     Blaster.position.z = this.home.Blaster.z - this.kick * .11;

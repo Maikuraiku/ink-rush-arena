@@ -50,13 +50,13 @@ export function addLagoon(scene){
   mat.emissive.set('#ffc045');
   const plate=new T.CircleGeometry(SPRING_RADIUS*.784,80);
   plate.rotateX(-Math.PI/2);
-  // All four pads sit on the flat, zero-elevation landings. The rim never
+  // All launch pads sit on the flat, zero-elevation landings. The rim never
   // extends outside the physical launch circle.
-  for(const [i,pad] of springs.entries()){
+  for(const pad of springs){
     const {x,z}=pad;
     const base=new T.Mesh(plate,mat);
     base.position.set(x,.034,z);
-    base.rotation.y=i>=2?Math.PI:0;
+    base.rotation.y=z<0?Math.PI:0;
     base.receiveShadow=true;
     scene.add(base);
     for(const [color,r,y] of [['#17191c',1,.014],['#879092',.95,.019],['#29323b',.892,.023],['#b7ac86',.823,.026]]){

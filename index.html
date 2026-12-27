@@ -19,34 +19,48 @@
   <link rel="preload" href="./assets/nunito.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./assets/mochi.glb?v=quay1" as="fetch" crossorigin>
   <link rel="preload" href="./assets/hats.glb" as="fetch" crossorigin>
-  <link rel="stylesheet" href="./soda.css?v=quay1">
-  <link rel="stylesheet" href="./arena.css?v=quay1">
+  <link rel="stylesheet" href="./soda.css?v=lift1">
+  <link rel="stylesheet" href="./arena.css?v=lift1">
   <script type="importmap">
   {
     "imports": {
       "./vendor/three.module.js": "./vendor/three.module.js?v=quay1",
-      "./src/battle.js": "./src/battle.js?v=quay1",
-      "./src/hud.js": "./src/hud.js?v=quay1",
+      "./src/battle.js": "./src/battle.js?v=lift1",
+      "./src/hud.js": "./src/hud.js?v=lift1",
       "./src/brand.js": "./src/brand.js?v=quay1",
       "./src/studio.js": "./src/studio.js?v=quay1",
       "./src/podium.js": "./src/podium.js?v=quay1",
       "./src/scenery.js": "./src/scenery.js?v=quay1",
-      "./src/toy.js": "./src/toy.js?v=quay1",
-      "./src/pier.js": "./src/pier.js?v=quay1",
+      "./src/toy.js": "./src/toy.js?v=lift1",
+      "./src/pier.js": "./src/pier.js?v=lift1",
       "./src/horizon.js": "./src/horizon.js?v=quay1",
       "./src/dockyard.js": "./src/dockyard.js?v=quay1",
-      "./src/lagoon.js": "./src/lagoon.js?v=quay1",
+      "./src/lagoon.js": "./src/lagoon.js?v=lift1",
       "./src/lens.js": "./src/lens.js?v=quay1",
       "./src/radiance.js": "./src/radiance.js?v=quay1",
       "./src/waves.js": "./src/waves.js?v=quay1",
-      "./src/ink.js": "./src/ink.js?v=quay1",
-      "./src/splashes.js": "./src/splashes.js?v=quay1",
+      "./src/ink.js": "./src/ink.js?v=lift1",
+      "./src/splashes.js": "./src/splashes.js?v=lift1",
       "./src/stickers.js": "./src/stickers.js?v=quay1",
-      "./src/festival.js": "./src/festival.js?v=quay1"
+      "./src/festival.js": "./src/festival.js?v=quay1",
+      "./src/controller.js": "./src/controller.js?v=lift1",
+      "./src/court.js": "./src/court.js?v=lift1",
+      "./src/effects.js": "./src/effects.js?v=lift1",
+      "./src/music.js": "./src/music.js?v=lift1",
+      "./src/match.js": "./src/match.js?v=lift1",
+      "./src/paint.js": "./src/paint.js?v=lift1",
+      "./src/bots.js": "./src/bots.js?v=lift1",
+      "./src/sync.js": "./src/sync.js?v=lift1",
+      "./src/flight.js": "./src/flight.js?v=lift1",
+      "./src/bombs.js": "./src/bombs.js?v=lift1",
+      "./src/foam.js": "./src/foam.js?v=lift1",
+      "./src/room.js": "./src/room.js?v=lift1",
+      "./src/viaduct.js": "./src/viaduct.js?v=lift1",
+      "./src/wake.js": "./src/wake.js?v=lift1"
     }
   }
   </script>
-  <script type="module" src="./src/main.js?v=quay1"></script>
+  <script type="module" src="./src/main.js?v=lift1"></script>
 </head>
 <body>
   <canvas id="world" aria-label="ソーダピアの3Dアリーナ"></canvas>
@@ -61,7 +75,7 @@
       <button class="pill dress" id="dress" data-icon="bow" aria-label="きせかえ">きせかえ</button>
       <button class="pill custom" id="custom" data-icon="adjust" aria-label="カスタム">カスタム</button>
       <button class="pill help" id="help" data-icon="help">あそびかた</button>
-      <button class="pill square" id="sound" data-icon="sound" aria-label="効果音をオフ" aria-pressed="true"></button>
+      <button class="pill square" id="sound" data-icon="sound" aria-label="サウンドをオフ" aria-pressed="true"></button>
       <button class="pill square" id="full" data-icon="full" aria-label="全画面表示"></button>
     </div>
     <div class="start-panel">

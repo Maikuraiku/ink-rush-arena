@@ -1,59 +1,96 @@
-import { WIDTH, LENGTH, RADIUS, clamp, angleDiff, covers, inside, occluded, stage } from './court.js';
+import {
+  WIDTH,LENGTH,RADIUS,clamp,angleDiff,covers,inside,occluded,stage,
+  deckAt,deckHeight,elevation,springs,SPRING_RADIUS
+} from './court.js';
 
-// A metre-wide navigation grid lets the little helpers find the ramps and move around cover.
-const walk = new Uint8Array(WIDTH * LENGTH);
-const point = i => ({ x: i % WIDTH + .5 - WIDTH / 2, z: Math.floor(i / WIDTH) + .5 - LENGTH / 2 });
-const tile = (x, z) => clamp(Math.floor(z + LENGTH / 2), 0, LENGTH - 1) * WIDTH +
-  clamp(Math.floor(x + WIDTH / 2), 0, WIDTH - 1);
+// Two one-metre navigation grids share the same world positions. Edges
+// represent walking a slope, dropping off a ledge, or using a launch pad.
+const area=WIDTH*LENGTH;
+const nodes=new Array(area*2);
+const available=[];
+const queue=new Int16Array(nodes.length),parent=new Int16Array(nodes.length);
+const tile=(x,z)=>clamp(Math.floor(z+LENGTH/2),0,LENGTH-1)*WIDTH+clamp(Math.floor(x+WIDTH/2),0,WIDTH-1);
 let currentStage=-1;
-function buildGrid() {
+function buildGrid(){
   currentStage=stage;
-  for (let i = 0; i < walk.length; i++) {
-    const { x, z } = point(i);
-    walk[i] = Number(!covers.some(b => inside(b, x, z, RADIUS + .07)));
-  }
-}
-
-function waypoint(from, target) {
-  const start = tile(from.x, from.z);
-  const goal = tile(target.x, target.z);
-  const queue = [start];
-  const parent = new Int16Array(walk.length).fill(-1);
-  parent[start] = start;
-  let best = start, bestDistance = Infinity;
-  for (let cursor = 0; cursor < queue.length; cursor++) {
-    const i = queue[cursor];
-    const p = point(i);
-    const dist = (p.x - target.x) ** 2 + (p.z - target.z) ** 2;
-    if (dist < bestDistance) { best = i; bestDistance = dist; }
-    if (i === goal) break;
-    for (const j of [i - WIDTH, i + WIDTH, i - 1, i + 1]) {
-      if (!walk[j] || parent[j] !== -1 || Math.abs(i % WIDTH - j % WIDTH) > 1) continue;
-      parent[j] = i;
-      queue.push(j);
+  nodes.fill(null);available.length=0;
+  for(let i=0;i<area;i++){
+    const x=i%WIDTH+.5-WIDTH/2,z=Math.floor(i/WIDTH)+.5-LENGTH/2,d=deckAt(x,z);
+    for(const upper of [false,true]){
+      if(upper?!d:d?.ramp)continue;
+      if(covers.some(b=>b.upper===upper&&inside(b,x,z,RADIUS+.035)))continue;
+      const id=i+(upper?area:0);
+      nodes[id]={x,z,y:upper?deckHeight(d,x,z):elevation(x,z),upper,id,edges:[]};
+      available.push(id);
     }
   }
-  while (parent[best] !== start && parent[best] !== best) best = parent[best];
-  return point(best);
-}
-
-function destination(match, actor) {
-  const team = actor.team;
-  let chosen, best = -Infinity;
-  for (let i = 0; i < 24; i++) {
-    const index = Math.floor(Math.random() * walk.length);
-    if (!walk[index]) continue;
-    const p = point(index);
-    const range = Math.hypot(actor.x - p.x, actor.z - p.z);
-    if (range < 3) continue;
-    const owner = match.paint.at(p.x, p.z);
-    const enemyBase = p.z * (team === 0 ? -1 : 1) > 15.5;
-    const score = (owner === team ? -5 : owner < 0 ? 2 : 4) + Math.random() * 3 - range * .18 - (enemyBase ? 5 : 0);
-    if (score > best) { chosen = p; best = score; }
+  for(const id of available){
+    const n=nodes[id],i=id%area;
+    for(const j of [i-WIDTH,i+WIDTH,i-1,i+1]){
+      if(j<0||j>=area||Math.abs(i%WIDTH-j%WIDTH)>1)continue;
+      const low=nodes[j],high=nodes[j+area];
+      if(high){
+        const ramp=deckAt(high.x,high.z);
+        const uphill=(high.x-n.x)*ramp.dx+(high.z-n.z)*ramp.dz;
+        // Approach a ramp at its foot, never by the side wall.
+        if((n.upper||high.y<.36&&uphill>0)&&high.y-n.y<.89)n.edges.push(high.id);
+      }
+      if(low&&(!n.upper||!deckAt(low.x,low.z))&&low.y-n.y<.89)n.edges.push(j);
+    }
+    if(!n.upper)for(const pad of springs){
+      if(Math.hypot(n.x-pad.x,n.z-pad.z)>SPRING_RADIUS)continue;
+      const to=pad.z?tile(n.x,Math.sign(pad.z)*6.4):tile(0,n.z);
+      if(nodes[to+area])n.edges.push(to+area);
+    }
   }
-  return chosen || { x: 0, z: 0 };
 }
-
+function closest(p){
+  const i=tile(p.x,p.z);
+  let best=null,dist=Infinity;
+  for(const d of [0,-1,1,-WIDTH,WIDTH,1-WIDTH,1+WIDTH,-1-WIDTH,-1+WIDTH]){
+    for(const k of [i+d,i+d+area]){
+      const n=nodes[k];
+      if(!n||n.upper&&n.y>p.y+.135&&!deckAt(p.x,p.z))continue;
+      const r=(n.x-p.x)**2+(n.z-p.z)**2+(n.y-p.y)**2;
+      if(r<dist){best=n;dist=r;}
+    }
+  }
+  if(!best)for(const k of available){
+    const n=nodes[k],r=(n.x-p.x)**2+(n.z-p.z)**2+(n.y-p.y)**2;
+    if(r<dist){best=n;dist=r;}
+  }
+  return best;
+}
+function waypoint(from,target) {
+  const start=closest(from).id;
+  queue[0]=start;parent.fill(-1);parent[start]=start;
+  let best=start,dist=Infinity,end=1;
+  for(let cursor=0;cursor<end;cursor++){
+    const i=queue[cursor],n=nodes[i];
+    const r=(n.x-target.x)**2+(n.z-target.z)**2+(n.y-(target.y??n.y))**2;
+    if(r<dist){best=i;dist=r;}
+    if(i===target.id||r<.21)break;
+    for(const next of n.edges)if(parent[next]===-1){
+      parent[next]=i;queue[end++]=next;
+    }
+  }
+  while(parent[best]!==start&&parent[best]!==best)best=parent[best];
+  return nodes[best];
+}
+function destination(match,actor){
+  const team=actor.team;
+  let chosen,best=-Infinity;
+  for(let i=0;i<36;i++){
+    const p=nodes[available[Math.floor(Math.random()*available.length)]];
+    const range=Math.hypot(actor.x-p.x,actor.z-p.z,actor.y-p.y);
+    if(range<3)continue;
+    const owner=match.paint.at(p.x,p.z,p.y);
+    const enemyBase=p.z*(team===0?-1:1)>15.5;
+    const score=(owner===team?-5:owner<0?2:4)+Math.random()*3-range*.19-(enemyBase?5:0)+(p.upper?.72:0);
+    if(score>best){chosen=p;best=score;}
+  }
+  return chosen||closest(actor);
+}
 export function botInput(match, actor, dt) {
   if(currentStage!==stage)buildGrid();
   const level=match.options?.difficulty??1;
@@ -61,9 +98,22 @@ export function botInput(match, actor, dt) {
   mind.routeTime -= dt;
   mind.thinkTime -= dt;
   mind.goalTime -= dt;
-  if (mind.goalTime <= 0 || Math.hypot(mind.goal.x - actor.x, mind.goal.z - actor.z) < 1.1) {
+  if(stage===1&&actor.id%2===1&&mind.raid!==actor.respawnSerial){
+    const s=actor.team?-1:1;
+    mind.raid=actor.respawnSerial;
+    mind.goal=nodes[area+tile(s*4.5,s*4.5)];
+    mind.goalTime=10.5;mind.routeTime=0;
+  }
+  if(!mind.mark||Math.hypot(mind.mark.x-actor.x,mind.mark.z-actor.z)>.38){
+    mind.mark={x:actor.x,z:actor.z};mind.still=0;
+  }else if(actor.grounded)mind.still+=dt;
+  if(mind.still>.95){
+    mind.goalTime=mind.routeTime=0;
+    mind.still=0;
+  }
+  if (mind.goalTime <= 0 || Math.hypot(mind.goal.x-actor.x,mind.goal.z-actor.z,(mind.goal.y??actor.y)-actor.y)<1.1) {
     mind.goal = destination(match, actor);
-    mind.goalTime = 4 + Math.random() * 2.6;
+    mind.goalTime=(mind.goal.upper?7.5:4)+Math.random()*2.6;
     mind.routeTime = 0;
   }
   if (mind.thinkTime <= 0) {
@@ -79,11 +129,18 @@ export function botInput(match, actor, dt) {
       nearest = dist;
     }
   }
-  if (mind.routeTime <= 0) {
+  const launched=!actor.grounded&&actor.onPad&&stage===2;
+  if(mind.routeTime<=0&&(!launched||!mind.air)){
+    if(!launched)mind.air=null;
+    if(launched){
+      const side=Math.sign(actor.z);
+      mind.air=Math.abs(actor.z)>8?{x:actor.x,z:side*5.5}:{x:0,z:actor.z};
+    }
     mind.routeTime = .15;
-    mind.next = waypoint(actor, mind.goal);
+    mind.next=mind.air||waypoint(actor,mind.goal);
   }
-  const enemy = mind.enemy;
+  if(launched&&mind.air)mind.next=mind.air;
+  const enemy=mind.enemy;
   const dx = mind.next.x - actor.x, dz = mind.next.z - actor.z;
   const distance = Math.hypot(dx, dz) || 1;
   const sweep = Math.sin(match.time * 2.2 + actor.id * 3);
@@ -94,10 +151,11 @@ export function botInput(match, actor, dt) {
   const yaw = actor.yaw + clamp(angleDiff(actor.yaw, desired), -turn, turn);
   if (actor.ink < 12) mind.refilling = true;
   if (actor.ink > 68) mind.refilling = false;
-  const own = match.paint.at(actor.x, actor.z) === actor.team;
+  const own = match.paint.at(actor.x,actor.z,actor.y) === actor.team;
   const dive = mind.refilling && own;
-  const pace=[.61,.76,.89][level];
-  const aim = enemy ? Math.atan2(enemy.y - actor.y - .03, Math.hypot(enemy.x - actor.x, enemy.z - actor.z)) : -.21;
+  const pace=launched?1:[.68,.80,.94][level];
+  const aim=enemy?Math.atan2(enemy.y-actor.y-.03,Math.hypot(enemy.x-actor.x,enemy.z-actor.z)):
+    clamp(((mind.next.y??actor.y)-actor.y)*.52-.17,-.57,.26);
   const aligned = Math.abs(angleDiff(yaw, desired)) < .55;
   return {
     x: dx / distance * pace, z: dz / distance * pace,
@@ -105,6 +163,6 @@ export function botInput(match, actor, dt) {
     shoot: !mind.refilling && aligned && Math.sin(match.time * 2.8 + actor.id) > [-.33,-.69,-.94][level],
     bomb: Boolean(enemy && aligned && actor.cooldown <= 0 && Math.random() < [.003,.007,.017][level]),
     rush: actor.charge>=100&&Boolean(enemy||actor.ink<34),
-    jump: Boolean(level===2&&enemy&&actor.grounded&&!dive&&Math.random()<.009)
+    jump: actor.grounded&&!dive&&!actor.onPad&&(mind.still>.39||Boolean(level===2&&enemy&&Math.random()<.009))
   };
 }

@@ -1,12 +1,14 @@
 import * as T from '../vendor/three.module.js';
 import { addCoast, lighting, Toys, marineCoat } from './scenery.js';
-import { WIDTH, LENGTH, COLS, ROWS, covers, elevation, surface, PALETTE, hash, clamp, stage } from './court.js';
+import { WIDTH, LENGTH, COLS, ROWS, CELLS, covers, decks, elevation, surface, upperAt, road, PALETTE, hash, clamp, stage } from './court.js';
+import { upperSurface,upperMarkings,trusses,pylon } from './viaduct.js';
 import { Mochi } from './toy.js';
 import { GUNS, aimScale } from './gear.js';
 import { bubbleShield, FoamRings } from './foam.js';
 import { addLagoon } from './lagoon.js';
 import { Bombs } from './bombs.js';
 import { coatCourt } from './ink.js';
+import { Wakes } from './wake.js';
 import { LiquidWaves } from './waves.js';
 import { Stickers } from './stickers.js';
 import { Splashes } from './splashes.js';
@@ -16,11 +18,19 @@ const foamTint=new T.Color('#f7fff9');
 
 // The floor texture also carries stationary contact shadows in its alpha.
 // A fresh coat of soda takes the same shading as the uncovered tiles.
-function contactShadows(g) {
+function contactShadows(g,raised) {
   g.save();
   g.globalCompositeOperation='destination-out';
   g.fillStyle='#000';
-  for(const {x,z,w,d,h} of covers) {
+  if(!raised)for(const b of decks){
+    for(let i=0;i<8;i++){
+      const r=.08+i*.155;
+      g.globalAlpha=b.ramp?.067:.031;
+      g.fillRect(b.x-b.w/2-r,b.z-b.d/2-r,b.w+2*r,b.d+2*r);
+    }
+  }
+  for(const {x,z,w,d,h,upper} of covers) {
+    if(upper!==raised)continue;
     for(let j=1;j<=11;j++) {
       const reach=.006*j*j*(.60+h*.25);
       g.globalAlpha=.079-.0051*j;
@@ -41,7 +51,7 @@ function contactShadows(g) {
 
 // Painted markings, sealant and shoe wear are baked once per match. The
 // scanned albedo and the tangent normal stay sharp independently of this atlas.
-function courtTexture() {
+function courtTexture(raised) {
   const c=document.createElement('canvas');
   const unit=48;
   c.width=WIDTH*unit;
@@ -117,6 +127,7 @@ function courtTexture() {
   g.fillText(['PIER','PORT','BAY'][stage],0,-.82);
   g.font='bold .62px Arial';g.fillText('S   /   0'+(stage+1),0,.754);
 
+  if(raised)upperMarkings(g);
   // Two imperfect, curved tyre prints at each end of the loading area.
   g.save();
   for(let i=0;i<7;i++){
@@ -129,40 +140,46 @@ function courtTexture() {
     }
   }
   g.restore();
-  contactShadows(g);
+  contactShadows(g,raised);
   const texture=new T.CanvasTexture(c);
   texture.colorSpace=T.SRGBColorSpace;
   texture.anisotropy=6;
   return texture;
 }
 
-function courtFloor(scene,waves) {
+function courtFloor(scene,lower,upper,cutAway) {
   const plane=new T.PlaneGeometry(WIDTH,LENGTH,COLS,ROWS);
   plane.rotateX(-Math.PI/2);
   const pos=plane.getAttribute('position');
   for(let i=0;i<pos.count;i++)pos.setY(i,elevation(pos.getX(i),pos.getZ(i)));
   plane.computeVertexNormals();
-  const data=new Uint8Array(COLS*ROWS*4);
-  const field=new T.DataTexture(data,COLS,ROWS);
-  field.minFilter=T.LinearFilter;field.magFilter=T.LinearFilter;
-  field.needsUpdate=true;
-  const material=new T.MeshStandardMaterial({map:courtTexture(),roughness:.81,metalness:0});
-  const seconds=coatCourt(material,field,waves.texture);
-  const ground=new T.Mesh(plane,material);
-  ground.receiveShadow=true;
-  scene.add(ground);
-  material.addEventListener('dispose',()=>field.dispose());
+  const layers=[lower,upper].map((waves,index)=>{
+    const data=new Uint8Array(CELLS*4);
+    const field=new T.DataTexture(data,COLS,ROWS);
+    field.minFilter=T.LinearFilter;field.magFilter=T.LinearFilter;
+    field.needsUpdate=true;
+    const material=new T.MeshStandardMaterial({map:courtTexture(index===1),roughness:.81});
+    const seconds=coatCourt(material,field,waves.texture,cutAway);
+    const ground=new T.Mesh(index?upperSurface():plane,material);
+    ground.receiveShadow=true;
+    ground.castShadow=index===1;
+    scene.add(ground);
+    material.addEventListener('dispose',()=>field.dispose());
+    return {seconds,field,data,dirty:false};
+  });
   return (paint,time=0)=>{
-    seconds.value=time;
+    for(const layer of layers)layer.seconds.value=time;
     if(!paint.changed.size)return;
     for(const i of paint.changed) {
-      const row=Math.floor(i/COLS), col=i%COLS;
+      const k=i%CELLS,row=Math.floor(k/COLS),col=k%COLS;
+      const layer=layers[i>=CELLS?1:0];
       const j=((ROWS-1-row)*COLS+col)*4;
-      data[j]=paint.grid[i]===1?255:0;
-      data[j+1]=paint.grid[i]===2?255:0;
+      layer.data[j]=paint.grid[i]===1?255:0;
+      layer.data[j+1]=paint.grid[i]===2?255:0;
+      layer.dirty=true;
     }
     paint.changed.clear();
-    field.needsUpdate=true;
+    for(const layer of layers)if(layer.dirty){layer.field.needsUpdate=true;layer.dirty=false;}
   };
 }
 
@@ -170,6 +187,7 @@ const black='#141b1e', rubber='#242b2c',steel='#9dabad',plate='#62747b',gold='#d
 
 function obstacle(t,decals,box) {
   const {x,y,z,w,d,h,kind}=box,mid=y+h/2;
+  if(kind==='pylon')return pylon(t,decals,box);
   const flip=z>0?0:1;
   const accent=flip?'#994231':'#176571';
   if(kind==='rail') {
@@ -348,6 +366,7 @@ function props(scene,centre,splashes) {
       decals.add(7,u,.803,gate+.46-side*.994,1.172,.547,side===1?Math.PI:0);
     }
   }
+  trusses(t,decals);
   for(const box of covers)obstacle(t,decals,box);
   const fixtures=t.build();
   // Keep the local player in view behind cover or another mascot. Only geometry
@@ -357,11 +376,17 @@ function props(scene,centre,splashes) {
     shader.fragmentShader='uniform vec3 playerView;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
       #include <clipping_planes_fragment>
+      float pattern=fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+      // Look through the near part of an overhead span on the lower route.
+      // Leave the far lip visible so the player can read the exit.
+      vec3 deltaWorld=(playerView-vViewPosition)*mat3(viewMatrix);
+      float overhead=smoothstep(1.28,2.06,deltaWorld.y)*
+        (1.-smoothstep(1.67,4.35,vViewPosition.z-playerView.z));
+      if(overhead>pattern)discard;
       if (vViewPosition.z < playerView.z - .2) {
         vec2 offset = vViewPosition.xy * playerView.z / max(vViewPosition.z, .03) - playerView.xy;
         float radius = length(offset * vec2(1.,.83));
         float fade = (1.-smoothstep(.96,1.63,radius)) * smoothstep(.2,.54,playerView.z-vViewPosition.z);
-        float pattern=fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.005837))));
         if (fade > pattern) discard;
       }
     `);
@@ -428,18 +453,22 @@ function footprint(team) {
   const mesh=new T.Mesh(geometry,material);
   mesh.frustumCulled=false;
   function place(p,actor) {
-    const ground=elevation(p.x,p.z);
+    const ground=road(p.x,p.z,p.y);
     const height=p.grounded?p.y:surface(p.x,p.z,p.y+.04);
     const box=height>ground+.115;
     const above=box?.076:.031;
     const airborne=Math.max(0,p.y-height);
     material.uniforms.flight.value=clamp(airborne*1.6,0,1);
     material.uniforms.size.value=p.diving?.72:1.;
-    const dx=(elevation(p.x+.19,p.z)-elevation(p.x-.19,p.z))/.38;
-    const dz=(elevation(p.x,p.z+.19)-elevation(p.x,p.z-.19))/.38;
+    const level=(x,z)=>{
+      const h=road(x,z,ground+.17);
+      return Math.abs(h-ground)>.68?ground:h;
+    };
+    const dx=(level(p.x+.19,p.z)-level(p.x-.19,p.z))/.38;
+    const dz=(level(p.x,p.z+.19)-level(p.x,p.z-.19))/.38;
     if(!box && p.grounded && !p.diving)actor.followSlope(dx,dz);
     for(let i=0;i<pos.count;i++) {
-      const y=box?height:elevation(p.x+pos.getX(i),p.z+pos.getZ(i));
+      const y=box?height:level(p.x+pos.getX(i),p.z+pos.getZ(i));
       pos.setY(i,y-p.y+above);
     }
     pos.needsUpdate=true;
@@ -479,10 +508,11 @@ export class Pier {
     this.scenery.setTime(stage);
     this.sun.setTime(stage);
     this.waves=new LiquidWaves();
-    this.transfer=courtFloor(this.scene,this.waves);
+    this.upperWaves=new LiquidWaves();
     this.playerView=new T.Vector3();
     this.splashes=new Splashes(this.scene);
     const cutAway=props(this.scene,this.playerView,this.splashes);
+    this.transfer=courtFloor(this.scene,this.waves,this.upperWaves,cutAway);
     this.foreground=new Map();
     this.lagoon=addLagoon(this.scene);
     this.localId=localId;
@@ -511,6 +541,7 @@ export class Pier {
       });
     });
     this.equip(players);
+    this.wakes=new Wakes(this.scene);
     this.spots=[];
     this.ripples=new FoamRings(this.scene);
     this.bombs=new Bombs(this.scene);
@@ -541,7 +572,7 @@ export class Pier {
     this.tint=new T.Color();
     this.aim=new T.Vector3();
     this.follow=new T.Vector3();
-    this.yaw=0;
+    this.speedFov=0;
     this.first=true;
     this.still=matchMedia("(prefers-reduced-motion: reduce)");
     this.resize();
@@ -551,7 +582,8 @@ export class Pier {
     this.display.resize();
     const {w,h}=this.display.size;
     this.camera.aspect=w/h;
-    this.camera.fov=w/h<.9?69:56;
+    this.baseFov=w/h<.9?69:57;
+    this.camera.fov=this.baseFov+this.speedFov;
     this.camera.updateProjectionMatrix();
   }
 
@@ -559,15 +591,16 @@ export class Pier {
     const actor=this.runners[event.id]?.actor;
     if(event.type==='fire') { if(actor)actor.kick=1;return; }
     if(event.type==='blast'||event.type==='splash')this.splashes.burst(event);
-    if(event.type==='splash' && event.y<elevation(event.x,event.z)+.46)this.waves.impact(event.x,event.z);
+    const waves=upperAt(event.x,event.z,event.y)?this.upperWaves:this.waves;
+    if(event.type==='splash'&&event.y<road(event.x,event.z,event.y)+.46)waves.impact(event.x,event.z);
     if(event.type==='blast') {
-      this.waves.impact(event.x,event.z,1.78,.076);
-      this.ripples.emit(event.x,event.z,event.team,3.63,.39);
-      this.ripples.emit(event.x,event.z,event.team,2.85,.48,true);
+      waves.impact(event.x,event.z,1.78,.076);
+      this.ripples.emit(event.x,event.z,event.team,3.63,.39,false,event.y);
+      this.ripples.emit(event.x,event.z,event.team,2.85,.48,true,event.y);
     }
-    if(event.type==='spawn'||event.type==='pop')this.ripples.emit(event.x,event.z,event.team,1.82,.41);
-    if(event.type==='rush')this.ripples.emit(event.x,event.z,event.team,2.1,.56);
-    if(event.type==='spring')this.ripples.emit(event.x,event.z,event.team,1.72,.34);
+    if(event.type==='spawn'||event.type==='pop')this.ripples.emit(event.x,event.z,event.team,1.82,.41,false,event.y);
+    if(event.type==='rush')this.ripples.emit(event.x,event.z,event.team,2.1,.56,false,event.y);
+    if(event.type==='spring')this.ripples.emit(event.x,event.z,event.team,1.72,.34,false,event.y);
     const size={pop:32,splash:5,blast:44,hit:9,spawn:14,rush:28,spring:17}[event.type]||0;
     for(let i=0;i<size && this.spots.length<350;i++) {
       const a=Math.random()*TAU, wide=size>20;
@@ -581,7 +614,15 @@ export class Pier {
 
   placeCamera(me, aim, dt, time) {
     const camera=this.camera;
-    const x=me.x, z=me.z;
+    const x=me.x,z=me.z;
+    // Speed changes the field of view, never the heading or reticle.
+    const flight=me.grounded?0:Math.abs(me.vy)*.36;
+    const boost=this.still.matches||me.dead>0?0:Math.min(8,
+      Math.max(0,me.speed-3)*.62+flight+(me.rush>0?1.42:0));
+    this.speedFov+=(boost-this.speedFov)*(1-Math.exp(-dt*(boost>this.speedFov?6.6:4.3)));
+    if(Math.abs(camera.fov-this.baseFov-this.speedFov)>.006){
+      camera.fov=this.baseFov+this.speedFov;camera.updateProjectionMatrix();
+    }
     const heading=aim.yaw, pitch=aim.pitch;
     const fx=Math.sin(heading), fz=-Math.cos(heading);
     const focusY=me.y+(me.diving?.76:1.02);
@@ -617,6 +658,8 @@ export class Pier {
     this.transfer(match.paint,time);
     this.placeCamera(me,aim,dt,match.time);
     this.scenery(time,this.display.renderer,this.camera,this.display.preset===2||this.display.touch);
+    if(!this.still.matches)this.wakes.update(match.players,time);
+    else this.wakes.mesh.visible=false;
     for (const p of match.players) {
       const r=this.runners[p.id];
       const ghost=p.dead>0;
@@ -645,16 +688,31 @@ export class Pier {
         r.swimmer.position.y=.023*Math.sin(time*16);
         r.swimmer.scale.set(1,1+.086*Math.sin(time*16),1+.1*Math.sin(time*12));
       }
+      // Heel spray is visual only. Score changes come from the simulation.
+      if(!ghost&&p.grounded&&r.fall<-5.5&&!this.still.matches){
+        const force=Math.min(1,-r.fall/12);
+        this.ripples.emit(p.x,p.z,p.team,.62+force*.92,.28,true,p.y);
+        const waves=upperAt(p.x,p.z,p.y)?this.upperWaves:this.waves;
+        waves.impact(p.x,p.z,.48+force*.52,force*.05);
+        for(let j=0;j<16&&this.spots.length<390;j++){
+          const angle=(j+Math.random()*.55)*TAU/16;
+          const speed=force*(2+Math.random()*2.83),life=.2+Math.random()*.18;
+          this.spots.push({x:p.x,y:p.y+.17,z:p.z,team:p.team,life,max:life,
+            dx:speed*Math.cos(angle),dy:1.3+Math.random()*1.8,dz:speed*Math.sin(angle),r:.067+force*Math.random()*.075});
+        }
+      }
+      r.fall=ghost?0:p.vy;
       if(p.diving && time>r.wake){
         r.wake=time+(p.speed>1?.107:.42);
-        this.waves.impact(p.x,p.z,.49,p.speed>1?.024:.008);
-        if(p.id===this.localId)this.ripples.emit(p.x,p.z,p.team,p.speed>1?.82:.68,.43,true);
+        const waves=upperAt(p.x,p.z,p.y)?this.upperWaves:this.waves;
+        waves.impact(p.x,p.z,.49,p.speed>1?.024:.008);
+        if(p.id===this.localId)this.ripples.emit(p.x,p.z,p.team,p.speed>1?.82:.68,.43,true,p.y);
       }
       if(p.rush>0&&!ghost&&time>(r.surge||0)){
         r.surge=time+.085;
         if(time>(r.fizz||0)){
           r.fizz=time+.39;
-          this.ripples.emit(p.x,p.z,p.team,1.33,.45,true);
+          this.ripples.emit(p.x,p.z,p.team,1.33,.45,true,p.y);
         }
         for(let i=0;i<3;i++){
           const a=Math.random()*TAU;
@@ -670,6 +728,7 @@ export class Pier {
       }
     }
     this.waves.update(dt,match.paint.grid);
+    this.upperWaves.update(dt,match.paint.upper);
     this.ripples.update(dt);
     this.splashes.update(dt);
     let n=0;
@@ -725,7 +784,7 @@ export class Pier {
     for(const r of this.runners)r.group.remove(r.actor.root);
     for(const material of this.foreground.values())material.dispose();
     this.drops.dispose();
-    this.waves.dispose();
+    this.waves.dispose();this.upperWaves.dispose();
     this.splashes.spray.dispose();
     this.sun.shadow.dispose();
     this.scene.traverse(o=>{

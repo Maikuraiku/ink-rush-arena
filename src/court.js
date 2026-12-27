@@ -18,82 +18,148 @@ export function angleDiff(a, b) {
   return Math.atan2(Math.sin(b - a), Math.cos(b - a));
 }
 
-export function elevation(x, z) {
-  // The middle is a low, four-sided ramp. The outer banks make two raised flank routes.
-  const ax = Math.abs(x), az = Math.abs(z);
-  if(stage===2) {
-    // Two east–west ridges leave a protected channel in the middle.
-    return clamp(Math.min((4.2-Math.abs(az-6.4))/2.35,(10.5-ax)/3.5),0,1)*1.82;
+export const CELLS=COLS*ROWS;
+export const BODY_HEIGHT=1.58;
+export const SLAB=.46;
+export const covers=[];
+export const decks=[];
+
+// The apron remains a continuous height field. Bridges are separate slabs:
+// two players can occupy the same XZ at different heights.
+export function elevation(x,z) {
+  const ax=Math.abs(x),az=Math.abs(z);
+  if(stage===2){
+    const outer=clamp(Math.min((ax-7.5)/4,(13-az)/5.5),0,1)*3.30;
+    const sill=clamp(Math.min((ax-2.75)/2.5,(az-1.75)/3,(10.25-az)/3),0,1)*1.17;
+    return Math.max(outer,sill);
   }
   if(stage===1) {
-    const piers=clamp(Math.min((4.55-Math.abs(ax-6.4))/2.95,(11.5-az)/4.5),0,1);
-    return piers*1.72;
+    const wharf=clamp(Math.min((ax-3.25)/3.75,(az-7.25)/3.5,(17.75-az)/4.5),0,1)*2.42;
+    const podium=clamp(Math.min((3.75-ax)/2.75,(1.75-az)/1.50),0,1)*1.08;
+    return Math.max(wharf,podium);
   }
-  const plaza = clamp(Math.min((6.5 - ax) / 2.5, (7 - az) / 3), 0, 1) * 1.35;
-  const terrace = clamp(Math.min((ax - 8) / 3, (11 - az) / 4), 0, 1) * 1.1;
-  return Math.max(plaza, terrace);
+  const ledge=clamp(Math.min((ax-7.25)/4.25,(13-az)/5.25),0,1)*2.9;
+  const hump=clamp(Math.min((5-ax)/2.25,(5.75-az)/2.5),0,1)*1.12;
+  return Math.max(ledge,hump);
 }
 
-export const covers = [];
-function pair(x, z, w, d, h, kind) {
-  for (const sign of [1, -1]) {
-    covers.push({ x: x * sign, z: z * sign, w, d, h, y: elevation(x, z), kind });
+// A ramp is a solid wedge. A horizontal span has open space below.
+// All edges line up with the 25 cm paint lattice.
+function deck(x,z,w,d,y,dx=0,dz=0) {
+  decks.push({x,z,w,d,y,dx,dz,ramp:Boolean(dx||dz)});
+}
+export function deckAt(x,z) {
+  for(const d of decks)if(Math.abs(x-d.x)<=d.w*.5&&Math.abs(z-d.z)<=d.d*.5)return d;
+}
+export function deckHeight(d,x,z) {
+  return d.y+(x-d.x)*d.dx+(z-d.z)*d.dz;
+}
+export function upperAt(x,z,y) {
+  const d=deckAt(x,z);
+  return !!d&&y>=deckHeight(d,x,z)-.135;
+}
+export function road(x,z,y=Infinity) {
+  const d=deckAt(x,z);
+  if(d) {
+    const h=deckHeight(d,x,z);
+    if(h<=y+.135)return h;
+  }
+  return elevation(x,z);
+}
+function pair(x,z,w,d,h,kind,upper=false) {
+  for(const sign of [1,-1]) {
+    const y=upper?road(x*sign,z*sign):elevation(x,z);
+    covers.push({x:x*sign,z:z*sign,w,d,h,y,kind,upper});
   }
 }
 
 // One arena is active per page. Select it before constructing a match or its renderer.
 export function setStage(value) {
   stage=value===1||value===2?value:0;
-  covers.length=0;
-  springs.length=0;
-  if(stage===2) {
-    pair(-4.62,14.65,3.15,1.6,1.82,'cooler');
-    pair(5.75,13.25,2.05,2.1,1.74,'stall');
-    pair(-10.85,11.85,3.35,1.12,.82,'rail');
-    pair(4.25,6.75,2.65,1.4,1.3,'cooler');
-    pair(-4.9,5.9,1.36,2.37,.82,'rail');
-    pair(-12.2,5.45,2.06,2.4,1.8,'cooler');
-    pair(-8.4,.84,2.1,1.75,1.6,'stall');
-    pair(2.7,.85,1.5,1.32,1.3,'cooler');
-    pair(12.5,.88,1.29,2.6,.81,'rail');
-    for(const sign of [-1,1]) {
-      springs.push({x:-1.54*sign,z:12.45*sign},{x:-5.35*sign,z:.12*sign});
+  covers.length=springs.length=decks.length=0;
+  if(stage===2){
+    // Lantern rig. The launch pads can reach both wings or the narrow spine.
+    for(const side of [1,-1]) {
+      deck(0,side*5.875,16.5,5.75,5.15);
+      for(const x of [-1.54,1.54])springs.push({x,z:side*12.45});
+      springs.push({x:side*5.35,z:0});
     }
-  }else if(stage===1) {
-    pair(4.0,14.45,2.8,1.55,1.7,'cooler');
-    pair(-6.0,15.1,3.3,1.2,.8,'rail');
-    pair(-1.0,11.75,1.45,2.3,1.1,'cooler');
-    pair(10.6,13.4,2.55,2.05,1.85,'stall');
-    pair(-12.55,6.2,2.15,2.4,1.78,'cooler');
-    pair(-6.4,4.6,2.52,1.52,1.56,'stall');
-    pair(6.4,1.4,2.5,1.1,.75,'rail');
-    pair(12.75,1.65,1.25,3.75,.80,'rail');
-    pair(.65,3.85,1.78,1.62,1.35,'cooler');
-  } else {
-    pair(-4.6,14.35,3.2,2.15,1.8,'cooler');
+    deck(0,0,6.5,6,5.15);
+    pair(-5.3,14.65,2.76,1.6,1.82,'cooler');
+    pair(5.5,12.55,2.04,2.06,1.7,'stall');
+    pair(1.84,5.75,1.2,1.45,4.69,'pylon');
+    pair(-1.84,5.75,1.2,1.45,4.69,'pylon');
+    pair(-12.94,5.15,2.06,2.4,1.8,'cooler');
+    pair(13.12,1.1,1.29,2.6,.81,'rail');
+    pair(1.54,.94,1.30,1.30,1.04,'rail');
+    pair(4.7,5.46,2.18,1.42,1.43,'cooler',true);
+    pair(-6.84,3.88,1.94,1.02,.77,'rail',true);
+    pair(2.06,1.09,1.18,1.91,.73,'rail',true);
+  }else if(stage===1){
+    // Twin cross-quay bridges. A running jump clears the 3.5 m centre gap.
+    for(const side of [1,-1]){
+      const z=side*4.25;
+      deck(0,z,12,5,4.05);
+      for(const x of [1,-1])deck(x*9,z,6,5,2.025,-x*4.05/6);
+    }
+    pair(0,14.45,1.68,1.45,1.68,'cooler');
+    pair(-2.73,10.26,.91,1.97,1.04,'rail');
+    pair(-9.86,12.17,2.56,1.39,1.45,'stall');
+    pair(11.42,11.9,2.09,1.08,.78,'rail');
+    pair(4.9,5.43,1.17,1.29,3.59,'pylon');
+    pair(-4.9,5.43,1.17,1.29,3.59,'pylon');
+    pair(4.72,.04,1.51,1.38,1.74,'stall');
+    pair(1.73,5.53,2.02,1.20,1.29,'cooler',true);
+    pair(-3.95,3.82,1.29,2.57,.78,'rail',true);
+  }else{
+    // Straight up the viaduct from spawn or flank through the lower bowl.
+    deck(0,0,5.5,12,4.60);
+    for(const side of [-1,1])deck(0,10.5*side,5.5,9,2.3,0,-side*4.60/9);
+    pair(-5.32,14.35,3.2,2.15,1.8,'cooler');
     pair(5.8,15.1,3.1,1.3,.82,'rail');
-    pair(1.4,10.9,3.05,1.6,1.55,'stall');
-    pair(-10.3,13.1,2.6,2.2,1.85,'cooler');
-    pair(7.4,7.7,1.25,3.0,1.54,'cooler');
-    pair(-3.4,8.2,2.6,1.1,.79,'rail');
-    pair(-12.1,3.1,2.1,2.1,1.85,'stall');
-    pair(2.45,1.9,2.3,1.16,1.14,'cooler');
-    pair(-7.35,1.6,1.2,2.4,.82,'rail');
+    pair(4.75,10.67,2.19,1.4,1.54,'stall');
+    pair(-5.1,7.44,2.25,1.13,.79,'rail');
+    pair(12.85,5.3,1.96,2.07,1.69,'stall');
+    pair(-6.35,2.2,1.17,2.01,1.44,'cooler');
+    pair(12.75,.5,1.64,2.05,.78,'rail');
+    pair(1.93,2.52,1.04,1.22,3.02,'pylon');
+    pair(1.91,.96,1.26,1.4,.89,'rail',true);
+    pair(1.64,4.38,1.46,1.37,1.39,'cooler',true);
   }
 }
 setStage(0);
 
-export function inside(box, x, z, margin = 0) {
-  return Math.abs(x - box.x) < box.w / 2 + margin && Math.abs(z - box.z) < box.d / 2 + margin;
+export function inside(box,x,z,margin=0) {
+  return Math.abs(x-box.x)<box.w/2+margin&&Math.abs(z-box.z)<box.d/2+margin;
 }
 
-export function surface(x, z, upTo = Infinity) {
-  let floor = elevation(x, z);
-  for (const box of covers) {
-    const top = box.y + box.h;
-    if (top <= upTo && inside(box, x, z)) floor = Math.max(floor, top);
+export function surface(x,z,upTo=Infinity) {
+  const d=deckAt(x,z);
+  let floor=elevation(x,z);
+  if(d){
+    const top=deckHeight(d,x,z);
+    if(top<=upTo)floor=top;
+  }
+  for(const box of covers) {
+    const top=box.y+box.h;
+    if(top<=upTo&&inside(box,x,z))floor=Math.max(floor,top);
   }
   return floor;
+}
+
+// Used by bullets and line of sight. A height-only query would block all
+// fire below a bridge and let shots through the lower face of its deck.
+export function solidAt(x,y,z,margin=0) {
+  if(y<=elevation(x,z)+margin)return true;
+  const d=deckAt(x,z);
+  if(d){
+    const top=deckHeight(d,x,z);
+    if(y<=top+margin&&(d.ramp||y>=top-SLAB-margin))return true;
+  }
+  for(const b of covers){
+    if(y>=b.y-margin&&y<=b.y+b.h+margin&&inside(b,x,z,margin))return true;
+  }
+  return false;
 }
 
 export function cellIndex(x, z) {
@@ -107,28 +173,35 @@ export function spawnFor(id) {
   return { x: (id % 2 ? 1.54 : -1.54) * side, z: 17.75 * side, yaw: side === 1 ? 0 : Math.PI };
 }
 
-export function resolveMovement(actor, dx, dz) {
-  // Slide along vertical cover. A well-timed jump clears the lower striped barriers.
-  let x = clamp(actor.x + dx, -WIDTH / 2 + RADIUS, WIDTH / 2 - RADIUS);
-  let z = clamp(actor.z + dz, -LENGTH / 2 + RADIUS, LENGTH / 2 - RADIUS);
-  for (const box of covers) {
-    if (actor.y >= box.y + box.h - .048) continue;
-    const gapX = box.w / 2 + RADIUS - Math.abs(x - box.x);
-    const gapZ = box.d / 2 + RADIUS - Math.abs(z - box.z);
-    if (gapX <= 0 || gapZ <= 0) continue;
-    if (gapX < gapZ) x += Math.sign(x - box.x || 1) * gapX;
-    else z += Math.sign(z - box.z || 1) * gapZ;
-  }
-  actor.x = x;
-  actor.z = z;
+function canEnter(x,z,y) {
+  const d=deckAt(x,z);
+  if(!d)return true;
+  const h=deckHeight(d,x,z);
+  return y>=h-.135||(!d.ramp&&y+BODY_HEIGHT<=h-SLAB+.001);
 }
 
-export function occluded(x, y, z, targetX, targetY, targetZ) {
-  const distance = Math.hypot(targetX - x, targetZ - z);
-  const steps = Math.ceil(distance / .36);
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps;
-    if (surface(lerp(x, targetX, t), lerp(z, targetZ, t)) > lerp(y, targetY, t)) return true;
+export function resolveMovement(actor,dx,dz) {
+  let x=clamp(actor.x+dx,-WIDTH/2+RADIUS,WIDTH/2-RADIUS);
+  let z=clamp(actor.z+dz,-LENGTH/2+RADIUS,LENGTH/2-RADIUS);
+  // Resolve the two axes separately so a diagonal input slides along a wall.
+  if(!canEnter(x,actor.z,actor.y))x=actor.x;
+  if(!canEnter(x,z,actor.y))z=actor.z;
+  for(const box of covers) {
+    if(actor.y>=box.y+box.h-.048||actor.y+BODY_HEIGHT<=box.y)continue;
+    const gapX=box.w/2+RADIUS-Math.abs(x-box.x);
+    const gapZ=box.d/2+RADIUS-Math.abs(z-box.z);
+    if(gapX<=0||gapZ<=0)continue;
+    if(gapX<gapZ)x+=Math.sign(x-box.x||1)*gapX;
+    else z+=Math.sign(z-box.z||1)*gapZ;
+  }
+  if(canEnter(x,z,actor.y)){actor.x=x;actor.z=z;}
+}
+
+export function occluded(x,y,z,targetX,targetY,targetZ) {
+  const steps=Math.ceil(Math.hypot(targetX-x,targetY-y,targetZ-z)/.22);
+  for(let i=1;i<steps;i++){
+    const t=i/steps;
+    if(solidAt(lerp(x,targetX,t),lerp(y,targetY,t),lerp(z,targetZ,t)))return true;
   }
   return false;
 }

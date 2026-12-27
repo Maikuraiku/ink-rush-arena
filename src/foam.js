@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import { PALETTE, elevation } from './court.js';
+import { PALETTE, road } from './court.js';
 
 export function bubbleShield(team) {
   const sphere=new T.SphereGeometry(1,30,20);
@@ -59,10 +59,10 @@ export class FoamRings {
       return {mesh,pos,time:0,duration:0};
     });
   }
-  emit(x,z,team,radius,duration,thin=false){
+  emit(x,z,team,radius,duration,thin=false,y=0){
     const item=this.items[this.next];
     this.next=(this.next+1)%this.items.length;
-    Object.assign(item,{x,z,radius,thin,duration,time:0});
+    Object.assign(item,{x,z,y:road(x,z,y),radius,thin,duration,time:0});
     item.mesh.visible=true;
     item.mesh.material.color.set(PALETTE[team]).lerp(new T.Color(0xffffed),thin?.6:.37);
   }
@@ -78,7 +78,9 @@ export class FoamRings {
       for(let band=0;band<2;band++)for(let k=0;k<=STEPS;k++) {
         const r=band?size:Math.max(.02,size-width);
         const x=p.x+r*cos[k],z=p.z+r*sin[k];
-        p.pos.setXYZ(band*(STEPS+1)+k,x,elevation(x,z)+.033,z);
+        let y=road(x,z,p.y+.88*r);
+        if(Math.abs(y-p.y)>.92*r+.12)y=p.y;
+        p.pos.setXYZ(band*(STEPS+1)+k,x,y+.033,z);
       }
       p.pos.needsUpdate=true;
     }
