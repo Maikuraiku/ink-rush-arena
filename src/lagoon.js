@@ -1,95 +1,83 @@
 import * as T from '../vendor/three.module.js';
 import { Toys } from './scenery.js';
-import { elevation, springs, SPRING_RADIUS } from './court.js';
+import { springs, SPRING_RADIUS } from './court.js';
 
-function starTexture(){
+const TAU=2*Math.PI;
+
+// Silk-screened steel insert. The same mark is cut out of the emissive
+// mask, so only the amber enamel lights up when the pad pulses.
+function jumpMark(){
   const c=document.createElement('canvas');
-  c.width=c.height=256;
+  c.width=c.height=512;
   const g=c.getContext('2d');
-  g.translate(128,128);
-  const disk=(radius,color)=>{
-    g.beginPath();g.arc(0,0,radius,0,Math.PI*2);g.fillStyle=color;g.fill();
-  };
-  disk(126,'#3b2e75');disk(118,'#61f9f0');disk(110,'#432877');disk(103,'#6644af');
-  g.lineCap=g.lineJoin='round';
-  for(let i=0;i<12;i++){
-    g.rotate(Math.PI/6);
-    g.beginPath();
-    g.moveTo(-3,93);g.lineTo(3,93);
-    g.strokeStyle=i%2?'#f694ff':'#fffbe7';g.lineWidth=6;g.stroke();
+  g.translate(256,256);
+  g.lineJoin='round';
+  g.fillStyle='#191f27';g.fillRect(-256,-256,512,512);
+  g.fillStyle='#343c45';
+  for(let i=-22;i<23;i++)for(let j=-19;j<20;j++){
+    g.beginPath();g.arc(i*12+(j%2)*6,j*13,3.8,0,TAU);g.fill();
+  }
+  for(let i=0;i<60;i++) {
+    g.save();g.rotate(i*TAU/60);
+    g.fillStyle=i%5===0?'#ffb01d':'#718798';
+    g.fillRect(-2.36,-234,4.72,i%5===0?27:14);
+    g.restore();
   }
   g.beginPath();
   for(let i=0;i<10;i++){
-    const a=i*Math.PI/5,r=i%2?41:76;
+    const a=i*Math.PI/5,r=i%2?95:176;
     g[i?'lineTo':'moveTo'](Math.sin(a)*r,-Math.cos(a)*r);
   }
   g.closePath();
-  g.lineWidth=14;g.strokeStyle='#ff855c';g.stroke();
-  g.lineWidth=7;g.strokeStyle='#fff6af';g.stroke();
-  const sunny=g.createLinearGradient(0,-70,0,70);
-  sunny.addColorStop(0,'#fffca5');sunny.addColorStop(1,'#ffc223');
-  g.fillStyle=sunny;g.fill();
-  for(const x of [-15,15]){
-    g.beginPath();g.moveTo(x,-10);g.lineTo(x,3);g.lineWidth=7;g.strokeStyle='#36275f';g.stroke();
-  }
-  const texture=new T.CanvasTexture(c);
-  texture.colorSpace=T.SRGBColorSpace;
-  texture.anisotropy=4;
-  return texture;
-}
-
-// A row of carnival bulbs follows the curve of the boardwalk, outside the camera path.
-function carnival(scene){
-  const bulbs=new Toys(),cable=new Toys();
-  const neon=['#ffdb5d','#fffadd','#ff81c2','#5ffff5'];
-  for(const side of [-1,1]) {
-    for(let row=0;row<2;row++) {
-      const z=side*29.4;
-      let last;
-      for(let i=0;i<=24;i++) {
-        const x=-15+1.25*i;
-        const y=(row?5.27:4.68)-Math.abs(Math.sin(i*Math.PI/12))*1.1;
-        if(i%12===0&&!row) {
-          cable.add('drum','#4565a5',x,2.63,z,.17,5.24,.17);
-          bulbs.add('ball','#fff9bc',x,5.39,z,.39,.39,.39);
-        }
-        const point=[x,y,z];
-        if(last)cable.beam('#465887',last,point,.027);
-        if(i%12!==0)bulbs.add('ball',neon[(i+row)%4],x,y-.127,z,.19,.246,.19);
-        last=point;
-      }
-    }
-    for(let i=-10;i<=10;i++){
-      const x=side*14.96,z=i*2;
-      const h=elevation(x,z)+.248;
-      bulbs.add('round',neon[((i+10)>>1)%4],x,h,z,.134,.08,1.69);
-    }
-  }
-  scene.add(cable.build(false),bulbs.build(false,true));
+  g.lineWidth=35;g.strokeStyle='#121617';g.stroke();
+  g.lineWidth=25;g.strokeStyle='#886027';g.stroke();
+  g.lineWidth=15;g.strokeStyle='#fff4bb';g.stroke();
+  g.fillStyle='#ffac12';g.fill();
+  g.clip();
+  g.fillStyle='#c9830c';
+  for(let i=-15;i<=15;i++)g.fillRect(-178,i*12,356,2);
+  const tex=new T.CanvasTexture(c);
+  tex.colorSpace=T.SRGBColorSpace;
+  tex.anisotropy=8;
+  return tex;
 }
 
 export function addLagoon(scene){
   if(!springs.length)return ()=>{};
-  carnival(scene);
-  const mat=new T.MeshBasicMaterial({map:starTexture(),transparent:true,depthWrite:false});
-  const plate=new T.PlaneGeometry(SPRING_RADIUS*2,SPRING_RADIUS*2);
+  const t=new Toys(), markers=new Toys();
+  const mat=new T.MeshStandardMaterial({map:jumpMark(),roughness:.33,metalness:.44});
+  mat.emissiveMap=mat.map;
+  mat.emissive.set('#ffc045');
+  const plate=new T.CircleGeometry(SPRING_RADIUS*.784,80);
   plate.rotateX(-Math.PI/2);
-  const circles=springs.map((pad,i)=>{
+  // All four pads sit on the flat, zero-elevation landings. The rim never
+  // extends outside the physical launch circle.
+  for(const [i,pad] of springs.entries()){
+    const {x,z}=pad;
     const base=new T.Mesh(plate,mat);
-    base.position.set(pad.x,.024,pad.z);
-    base.rotation.y=i%2?Math.PI:0;
-    const rim=new T.Mesh(new T.RingGeometry(.98,1.036,56),new T.MeshBasicMaterial({
-      color:'#ffe37b',transparent:true,depthWrite:false,side:T.DoubleSide
-    }));
-    rim.rotation.x=-Math.PI/2;rim.position.set(pad.x,.025,pad.z);
-    scene.add(base,rim);
-    return rim;
-  });
-  return time=>{
-    for(const [i,ring] of circles.entries()){
-      const phase=(time*1.35+.5*(i%2))%1;
-      ring.scale.setScalar(1+phase*.49);
-      ring.material.opacity=.89*(1-phase);
+    base.position.set(x,.034,z);
+    base.rotation.y=i>=2?Math.PI:0;
+    base.receiveShadow=true;
+    scene.add(base);
+    for(const [color,r,y] of [['#17191c',1,.014],['#879092',.95,.019],['#29323b',.892,.023],['#b7ac86',.823,.026]]){
+      t.add('disc',color,x,y-.025,z,SPRING_RADIUS*2*r,.05,SPRING_RADIUS*2*r);
     }
+    for(let j=0;j<32;j++) {
+      const a=j*TAU/32,dx=Math.sin(a)*SPRING_RADIUS,dz=Math.cos(a)*SPRING_RADIUS;
+      if(j%4===0){
+        t.add('hex','#1d2529',x+.913*dx,.024,z+.913*dz,.075,.012,.075,0,a);
+        t.add('hex','#bec0ba',x+.913*dx,.034,z+.913*dz,.05,.016,.05,0,a);
+      } else {
+        markers.add('box','#ffae22',x+.858*dx,.033,z+.858*dz,.148,.016,.039,0,a);
+      }
+    }
+  }
+  const bases=t.build(false),strips=markers.build(false,true);
+  bases.material.roughness=.29;bases.material.metalness=.65;bases.receiveShadow=true;
+  scene.add(bases,strips);
+  return time=>{
+    const pulse=(.5+.5*Math.cos(time*6.2))**2;
+    mat.emissiveIntensity=.94+.48*pulse;
+    strips.material.color.setScalar(1.15+1.8*pulse);
   };
 }

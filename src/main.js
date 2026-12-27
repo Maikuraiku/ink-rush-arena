@@ -30,12 +30,22 @@ function audioUI() {
   $('sound').setAttribute('aria-pressed',String(sound.on));
   $('sound').setAttribute('aria-label',sound.on?'効果音をオフ':'効果音をオン');
 }
+let prepareTimer=0;
+function prepareCourt(){
+  clearTimeout(prepareTimer);
+  prepareTimer=setTimeout(()=>{
+    if(!gameModule||gameplay||runtimeFailure||document.hidden)return;
+    const id=room?playerFor(room.seat,room.members,hostTeam):2*team;
+    gameModule.warmup(display,room?matchSettings.stage:settings.stage,id);
+  },360);
+}
 function teamUI(next, animate = true) {
   team=next;
   $('mint').setAttribute('aria-pressed',String(team===0));
   $('peach').setAttribute('aria-pressed',String(team===1));
   if(animate || team)showroom.setTeam(next);
   save('team',team);
+  prepareCourt();
 }
 
 function syncSettings() {
@@ -45,6 +55,7 @@ function syncSettings() {
   showroom.setGun(settings.gun);
   showroom.setHat(settings.hat);
   showroom.setStage(settings.stage);
+  prepareCourt();
 }
 function sensitivityField(){
   return '<div class="sensitivity"><label for="speed">視点の感度</label>'+
@@ -144,6 +155,7 @@ function leave() {
   home.hidden=false;
   document.body.classList.remove('playing');
   clearLink();
+  prepareCourt();
   showroom.resize();
   previousHomeTime=0;
   $('solo').focus({preventScroll:true});
@@ -278,6 +290,7 @@ function updateRematch() {
   if(!room.joined)$('result-info').textContent='友だちが退出しました。ルームに戻ると、もう一度招待できます。';
 }
 function waiting() {
+  prepareCourt();
   const host=room.host,ready=room.joined;
   const slots=room.members;
   const myId=playerFor(room.seat,slots,hostTeam);
@@ -445,17 +458,6 @@ function results(match, playerId) {
   showroom.present(modal,pair,match.options.stage);
   resultsResize.observe(modal);
   previousHomeTime=0;
-  if(won) {
-    const confetti=document.createElement('div');
-    confetti.className='confetti';
-    confetti.setAttribute('aria-hidden','true');
-    for(let i=0;i<22;i++) {
-      const bit=document.createElement('i');
-      bit.style.cssText='left:'+Math.random()*100+'%;animation-delay:'+Math.random()*.75+'s;animation-duration:'+(1.15+Math.random()*.78)+'s;';
-      confetti.appendChild(bit);
-    }
-    panel.appendChild(confetti);
-  }
   $('back').onclick=dismiss;
   if (!canRepeat) $('result-info').textContent='ホストが再戦を選ぶと対戦ルームに戻ります。';
   updateRematch();
@@ -474,6 +476,7 @@ function results(match, playerId) {
 
 function startBattle() {
   if (gameplay || !gameModule)return;
+  clearTimeout(prepareTimer);
   hide();
   document.getSelection()?.removeAllRanges();
   home.hidden=true;

@@ -1,108 +1,47 @@
 import * as T from '../vendor/three.module.js';
 import { hash } from './court.js';
+import { photograph,solarHeading } from './radiance.js';
 
-const cycle = () => ({clock:{value:0},dusk:{value:0},night:{value:0}});
-const ambience = `
-  uniform float clock;
-  uniform float dusk;
+const uniforms=()=>({
+  sky:{value:null}, turn:{value:0}, night:{value:0}, dusk:{value:0}, clock:{value:0}
+});
+
+// Both passes use exactly the same radiance at the far edge of the water.
+// Shift the photographed shoreline just below eye level; the moving water
+// fades into it in world metres, including at oblique camera headings.
+const shoreLight=`
+  ${photograph}
   uniform float night;
-  float randomAt(vec2 p) {
-    vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
-    q+=dot(q,q.yzx+33.33);
-    return fract((q.x+q.y)*q.z);
+  uniform float dusk;
+  float eyeHeight(){return .003+.003*dusk+.057*night;}
+  vec3 distantCoast(vec3 d) {
+    vec3 source=d;
+    source.y+=eyeHeight();
+    vec3 c=portSample(source,0.)*mix(.93,.42,night);
+    vec3 sunset=normalize(vec3(sin((${solarHeading[1]}-.25-turn)*6.2831853),.071,-cos((.666-.25-turn)*6.2831853)));
+    float cosine=max(0.,dot(d,sunset));
+    c+=dusk*(vec3(2.,1.16,.49)*pow(cosine,3400.)+vec3(.16,.060,.017)*pow(cosine,150.));
+    vec3 haze=mix(vec3(.37,.49,.62),vec3(.75,.44,.28),dusk);
+    haze=mix(haze,vec3(.036,.059,.115),night);
+    return mix(c,haze,.073*(1.-smoothstep(-.005,.097,d.y)));
   }
 `;
 
-export function skyDome(lobby) {
-  const mesh = new T.Mesh(new T.SphereGeometry(170, 32, 20), new T.ShaderMaterial({
-    side:T.BackSide, depthWrite:false, fog:false,
-    uniforms:{...cycle(),lobby:{value:+lobby}},
+export function skyDome() {
+  const mesh=new T.Mesh(new T.SphereGeometry(165,40,24),new T.ShaderMaterial({
+    side:T.BackSide,depthWrite:false,fog:false,uniforms:uniforms(),
     vertexShader:`
       varying vec3 direction;
-      void main() {
+      void main(){
         direction=position;
         gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);
       }`,
     fragmentShader:`
-      ${ambience}
-      uniform float lobby;
+      ${shoreLight}
       varying vec3 direction;
-      // Keep the sun and moon circular at the edges of wide-angle views.
-      vec2 skyDisc(vec3 ray, vec3 centre) {
-        vec3 v=mat3(viewMatrix)*ray, c=mat3(viewMatrix)*centre;
-        float angular=distance(ray,centre);
-        if(c.z>-.27 || v.z>-.23)return vec2(angular,0.);
-        vec2 offset=c.xy/c.z-v.xy/v.z;
-        float distanceOnScreen=length(offset);
-        float radius=mix(distanceOnScreen,angular,smoothstep(.1,.32,angular));
-        return offset*(radius/max(.000001,distanceOnScreen));
-      }
-      float stars(vec2 uv, float frequency, float density) {
-        vec2 cell=floor(uv*frequency);
-        float h=randomAt(cell);
-        vec2 p=fract(uv*frequency)-.15-.7*vec2(randomAt(cell+2.7),randomAt(cell+9.9));
-        float sz=.009+h*h*.022;
-        float glow=1.-smoothstep(.0,sz+.014,length(p));
-        if(h>.94)glow+=1.-smoothstep(.0,.143,abs(p.x)+abs(p.y)+49.*abs(p.x*p.y));
-        return glow*(.65+.35*sin(clock*2.+h*42.))*step(1.-density,h);
-      }
-      void main() {
-        vec3 d=normalize(direction);
-        vec2 a=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)));
-        float y=d.y*mix(1.,1.40,lobby);
-        vec3 c;
-        if(night>.5) {
-          float winding=.027*sin(5.*a.x+sin(1.7*a.x)+3.*d.y);
-          c=mix(vec3(.19,.076,.421),vec3(.009,.019,.146),smoothstep(-.04,.23,y+winding));
-          c=mix(c,vec3(.003,.008,.042),smoothstep(.14,.66,y));
-          // Thin, transparent bands of light above the lagoon.
-          float wave=.18+.061*sin(a.x*6.+clock*.102)+.032*sin(a.x*16.-clock*.167);
-          float curtain=y-wave;
-          float streak=.71+.16*sin(151.*a.x-clock*.53)+.13*sin(a.x*293.+clock*.35);
-          float veil=smoothstep(-.052,.025,curtain)*exp(-max(0.,curtain)*14.);
-          c+=mix(vec3(.27,.048,.37),vec3(.022,.27,.30),.5+.5*sin(a.x*8.+clock*.3))*veil*streak;
-          vec2 orbit=skyDisc(d,normalize(vec3(mix(.556,-.53,lobby),mix(.139,.11,lobby),-1.)));
-          float moon=length(orbit);
-          c+=vec3(.16,.29,.42)*exp(-moon*10.);
-          c+=vec3(.41,.64,.75)*exp(-abs(moon-.039)*90.);
-          if(moon<.044) {
-            vec2 m=orbit/.042;
-            float pits=1.-smoothstep(.146,.175,length(m-vec2(.47,-.18)));
-            pits+=1.-smoothstep(.071,.095,length(m-vec2(.23,-.51)));
-            pits+=1.-smoothstep(.098,.118,length(m-vec2(-.41,.46)));
-            vec3 pearl=mix(vec3(1.13,.84,.41),vec3(1.25,1.15,.82),.5+.5*m.y);
-            pearl-=vec3(.034,.094,.105)*pits;
-            c=mix(c,pearl,1.-smoothstep(.041,.043,moon));
-          }
-          c+=vec3(.74,.91,1.)*(stars(a,20.,.65)+stars(a,42.,.34)*.60)*smoothstep(.0,.10,y)*smoothstep(.043,.055,moon);
-          // A short shooting star, with a long quiet interval between passes.
-          float pass=mod(clock,12.);
-          vec2 tail=a-vec2(.17-.39*pass,.294-.128*pass);
-          tail.y-=tail.x*.328;
-          c+=vec3(.55,.81,1.)*exp(-abs(tail.y)*580.-max(0.,tail.x)*16.)*
-             smoothstep(-.004,.0,tail.x)*(1.-smoothstep(.8,1.35,pass));
-        } else if(dusk>.5) {
-          c=mix(vec3(1.,.60,.27),vec3(1.,.208,.204),smoothstep(-.02,.16,y));
-          c=mix(c,vec3(.27,.087,.48),smoothstep(.097,.37,y));
-          c=mix(c,vec3(.052,.038,.28),smoothstep(.3,.77,y));
-          vec3 sunDir=normalize(vec3(mix(.29,-.51,lobby),mix(.127,.103,lobby),-1.));
-          float sun=length(skyDisc(d,sunDir));
-          c+=vec3(.75,.47,.15)*exp(-6.*sun)+vec3(.47,.36,.24)*exp(-24.*sun);
-          c=mix(c,vec3(1.,1.,.795),1.-smoothstep(.043,.046,sun));
-          c+=vec3(.13,.09,.08)*pow(max(0.,dot(d,sunDir)),12.)*exp(-abs(y-.127)*120.);
-          c+=vec3(.79,.75,.82)*stars(a,27.,.20)*smoothstep(.30,.64,y);
-        } else {
-          c=mix(vec3(.57,.936,1.),vec3(.014,.486,1.),smoothstep(-.045,.2,y));
-          c=mix(c,vec3(.007,.175,.77),smoothstep(.10,.51,y));
-          c+=vec3(.46,.27,.11)*pow(max(0.,dot(d,normalize(vec3(-.59,.39,-.8)))),21.);
-          // A faint ring of colours over the distant shoreline.
-          vec2 arc=vec2(a.x+mix(.018,.26,lobby),a.y+.146);
-          float band=(length(arc)-.401)*29.;
-          vec3 spectrum=.54+.46*cos(3.75*band+vec3(-2.1,.02,1.85));
-          float opacity=(1.-smoothstep(.61,1.,abs(band)))*smoothstep(.007,.14,d.y);
-          c+=spectrum*opacity*.145;
-        }
-        gl_FragColor=vec4(c,1.);
+      void main(){
+        gl_FragColor=vec4(distantCoast(normalize(direction)),1.);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   }));
@@ -111,8 +50,6 @@ export function skyDome(lobby) {
   return mesh;
 }
 
-// A repeatable height field, its slopes and refracted light patterns fit in
-// a single small texture. Only the UVs move. No per-frame canvas uploads.
 let seaMap;
 function waveTexture() {
   if (!seaMap) {
@@ -135,23 +72,13 @@ function waveTexture() {
         }
       }
     }
-    const cells=12;
+
     for(let j=0;j<n;j++)for(let i=0;i<n;i++) {
       const k=i+j*n;
       img.data[4*k]=128+1630*(h[j*n+(i+1)%n]-h[j*n+(i+n-1)%n]);
       img.data[4*k+1]=128+1630*(h[i+((j+1)%n)*n]-h[i+((j+n-1)%n)*n]);
       img.data[4*k+2]=h[k]*255;
-      const x=i*cells/n,y=j*cells/n;
-      let a=4,b=4;
-      for(let u=Math.floor(x)-1;u<=Math.floor(x)+1;u++) {
-        for(let v=Math.floor(y)-1;v<=Math.floor(y)+1;v++) {
-          const id=(u+cells)%cells+(v+cells)%cells*cells;
-          const dx=x-u-.14-hash(id,11)*.72, dy=y-v-.14-hash(id,5)*.72;
-          const r=dx*dx+dy*dy;
-          if(r<a){b=a;a=r;}else if(r<b)b=r;
-        }
-      }
-      img.data[4*k+3]=128+127*Math.exp(-15*(b-a));
+      img.data[4*k+3]=255;
     }
     ctx.putImageData(img,0,0);
     seaMap=tile;
@@ -164,114 +91,114 @@ function waveTexture() {
 
 export function waterPlane(lobby) {
   const waves=waveTexture();
-  const material = new T.ShaderMaterial({
-    defines:lobby?{MIRROR_SHORE:1}:{},
-    uniforms:{...cycle(), waves:{value:waves}, shore:{value:null}, mirror:{value:new T.Matrix4()}},
+  const material=new T.ShaderMaterial({
+    defines:{MIRROR_SHORE:1},
+    uniforms:{...uniforms(), waves:{value:waves}, shore:{value:null}, mirror:{value:new T.Matrix4()}},
     vertexShader:`
-      varying vec3 world;
+      uniform float clock;
+      varying vec3 surface;
+      varying vec2 gradient;
       #ifdef MIRROR_SHORE
         uniform mat4 mirror;
-        varying vec4 reflection;
+        varying vec4 projection;
       #endif
-      void main(){
-        world=(modelMatrix*vec4(position,1.)).xyz;
+      // A deep-water gravity wave has angular frequency sqrt(g * k).
+      void wave(inout vec3 p,vec2 seed,vec2 heading,float lengthM,float amp,float phase){
+        float k=6.2831853/lengthM;
+        float a=k*dot(heading,seed)-sqrt(9.81*k)*clock+phase;
+        p.y+=amp*sin(a);
+        p.xz+=.49*amp*cos(a)*heading;
+        gradient+=k*amp*cos(a)*heading;
+      }
+      void main() {
+        vec3 p=(modelMatrix*vec4(position,1.)).xyz;
+        vec2 xz=p.xz;
+        gradient=vec2(0.);
+        wave(p,xz,vec2(.8,-.6),9.4,.065,1.3);
+        wave(p,xz,vec2(.447,.894),5.32,.042,2.7);
+        wave(p,xz,vec2(-.28,.96),3.65,.023,0.);
+        surface=p;
         #ifdef MIRROR_SHORE
-          reflection=mirror*vec4(world,1.);
+          projection=mirror*vec4(p,1.);
         #endif
-        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        // The far water converges on the true horizon beyond the playable
+        // depth range. Keep it just inside the far clipping plane.
+        gl_Position.z=min(gl_Position.z,gl_Position.w*.999993);
       }`,
     fragmentShader:`
-      ${ambience}
-      varying vec3 world;
+      ${shoreLight}
+      uniform float clock;
+      varying vec3 surface;
+      varying vec2 gradient;
       uniform sampler2D waves;
       #ifdef MIRROR_SHORE
         uniform sampler2D shore;
-        varying vec4 reflection;
+        varying vec4 projection;
       #endif
       void main(){
-        vec2 p=world.xz;
-        vec3 view=world-cameraPosition;
-        float dist=length(view);
-        float farSea=smoothstep(7.,47.,dist);
-        vec2 towards=normalize(view.xz);
-        float t=mod(clock,4096.);
-        vec4 swell=texture2D(waves,p*vec2(.045,.054)+vec2(-.011,.027)*t);
-        vec4 wave=texture2D(waves,vec2(-p.y,p.x)*.119+vec2(.028,-.007)*t+.066*swell.b);
-        vec4 cap=texture2D(waves,p*vec2(.238,.312)+t*vec2(.021,.024)+wave.rg*.034);
-        vec2 normal=(swell.rg-.5)*.88+(wave.gr-.5)*.55+(cap.rg-.5)*.23;
-        float ridge=dot(normal,towards);
-        float bright=dot(normal,normalize(vec2(-.42,-1.)));
-        float high=swell.b*.60+wave.b*.4;
-        float caustic=max(0.,2.*swell.a-1.)*max(0.,2.*wave.a-.76);
-        float foam=smoothstep(.61,.68,high+.19*ridge);
-        float sparkle=smoothstep(.249,.489,bright+.2*(cap.b-.5));
-        float flash=smoothstep(.396,.50,bright+.15*wave.b);
-        vec3 water, haze, shine;
-        float fresnel=pow(1.-clamp(-view.y/dist+.22*ridge,0.,1.),3.);
-        float glitter;
+        vec3 incident=surface-cameraPosition;
+        float dist=length(incident);
+        incident/=dist;
+        vec2 xz=surface.xz;
+        vec2 drift=vec2(.059,.097)*clock;
+        vec2 curl=texture2D(waves,xz*.109-drift*.19).xy-.5;
+        vec2 wave1=texture2D(waves,xz*vec2(.44,.56)+drift*.77+curl*.052).xy-.5;
+        vec2 wave2=texture2D(waves,mat2(.78,-.62,.62,.78)*xz*1.84-drift*1.41+wave1*.071).xy-.5;
+        float far=1.-smoothstep(18.,120.,dist);
+        vec2 slope=(gradient+.18*curl+.18*wave1+.13*wave2)*(.27+.73*far);
+        vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
+        vec3 ray=reflect(incident,n);
+        ray.y=abs(ray.y)+eyeHeight();
+        vec3 reflected=portSample(ray,1.15+1.59*(1.-far))*mix(.91,.5,night);
         #ifdef MIRROR_SHORE
-          vec2 reflectAt=reflection.xy/reflection.w*.5+.5;
-          vec2 jitter=normal*vec2(.024,.086)+vec2(.018,.09)*(high-.49);
-          vec3 objects=texture2D(shore,clamp(reflectAt+jitter,.001,.999)).rgb;
-          float sunX=dusk>.5?-.51:-.56;
-        #else
-          vec3 objects=vec3(.004,.042,.13);
-          float sunX=dusk>.5?.29:.39;
+          vec2 uv=projection.xy/projection.w*.5+.5;
+          uv+=slope*.145;
+          if(all(greaterThan(uv,vec2(.004)))&&all(lessThan(uv,vec2(.996)))){
+            vec4 land=texture2D(shore,uv);
+            reflected=mix(reflected,land.rgb,land.a);
+          }
         #endif
-        float track=dot(towards,normalize(vec2(sunX,-1.)));
-        glitter=smoothstep(.946,1.,track+normal.x*.046)*(.27+smoothstep(.12,.56,ridge+.29*wave.b));
-        if(night>.5) {
-          water=mix(vec3(.007,.028,.135),vec3(.039,.202,.36),high+ridge*.32);
-          water+=vec3(.34,.09,.32)*pow(.5+.5*sin(31.*towards.x+ridge*1.65+cos(5.*towards.y)),6.)*
-                 smoothstep(.33,.82,.45+ridge);
-          water+=vec3(.20,.58,.72)*glitter*.71;
-          haze=vec3(.15,.095,.34);
-          shine=vec3(.36,.93,1.);
-        } else if(dusk>.5) {
-          water=mix(vec3(.045,.140,.37),vec3(.56,.27,.48),high+ridge*.26);
-          water+=vec3(.91,.43,.12)*glitter;
-          haze=vec3(1.,.55,.34);
-          shine=vec3(1.,.82,.49);
-        } else {
-          vec3 shallow=mix(vec3(.002,.267,.62),vec3(.006,.91,.697),smoothstep(.0,.88,high+.33*ridge));
-          water=mix(shallow,vec3(.001,.223,.577),farSea*.84);
-          water+=vec3(.025,.12,.16)*smoothstep(.22,.43,ridge+.06);
-          water+=vec3(.014,.09,.17)*fresnel;
-          haze=vec3(.62,.89,.95);
-          shine=vec3(1.,.995,.875);
-        }
-        #ifdef MIRROR_SHORE
-          float reflectivity=mix(.085,.345,fresnel)+.118*farSea;
-          if(night>.5)reflectivity=.43+.38*fresnel;
-          if(dusk>.5)reflectivity=.23+.39*fresnel;
-          water=mix(water,objects,reflectivity);
-        #endif
-        water+=vec3(.16,.41,.39)*(caustic*.60+foam*.17)*(1.-farSea*.85)*(1.-night*.73);
-        water+=shine*(.71*sparkle+.36*flash)*(1.-night*.43);
-        water=mix(water,haze,smoothstep(55.,130.,dist));
+        float fresnel=.021+.979*pow(1.-clamp(dot(n,-incident),.0,1.),4.75);
+        vec3 deep=mix(vec3(.008,.071,.082),vec3(.047,.066,.075),dusk);
+        deep=mix(deep,vec3(.002,.008,.017),night);
+        deep*=.81+.32*curl.y+.43*dot(n,vec3(-.4,.32,.87));
+        vec3 water=mix(deep,reflected,min(.985,.082+fresnel*.94));
+        float az=(mix(${solarHeading[0]},${solarHeading[1]},dusk)-.25-turn)*6.2831853;
+        vec3 sun=normalize(vec3(sin(az),mix(1.054,.073,dusk),-cos(az)));
+        float fire=max(0.,dot(sun,ray));
+        water+=mix(vec3(1.),vec3(1.,.56,.24),dusk)*(1.-night)*
+          (.14*pow(fire,270.)+4.5*pow(fire,1780.));
+        if(dist>148.)water=mix(water,distantCoast(incident),smoothstep(148.,690.,dist));
         gl_FragColor=vec4(water,1.);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
-  material.addEventListener('dispose',()=>waves.dispose());
-  const mesh=new T.Mesh(new T.PlaneGeometry(320,320),material);
+  const divisions=lobby?158:78;
+  const plane=new T.PlaneGeometry(1,1,divisions,divisions);
+  const pos=plane.getAttribute('position');
+  const bend=q=>q*((lobby?17+Math.abs(q)*153:63+Math.abs(q)*107)+650*Math.abs(q)**16);
+  for(let i=0;i<pos.count;i++)pos.setXY(i,bend(2*pos.getX(i)),bend(2*pos.getY(i)));
+  const mesh=new T.Mesh(plane,material);
   mesh.rotation.x=-Math.PI/2;
-  mesh.position.y=-1.6;
+  mesh.position.y=lobby?-.74:-1.54;
+  material.addEventListener('dispose',()=>waves.dispose());
   return mesh;
 }
 
-// Only the title screen has a large expanse of water. The reflected scenery
-// moves slowly, so refresh it independently from the full-speed wave shader.
-export function shoreReflection(scene,water) {
-  const plane=water.position.y;
-  const reflected=new T.PerspectiveCamera();
-  const target=new T.WebGLRenderTarget(512,320);
+// Render only the objects above the water. A separate sky lookup preserves
+// small details on the waves, even with a low-resolution reflection target.
+export function shoreReflection(scene,water,lobby) {
+  const plane=water.position.y, reflected=new T.PerspectiveCamera();
+  const small=!lobby||matchMedia('(pointer:coarse)').matches;
+  const target=new T.WebGLRenderTarget(small?384:768,small?240:480);
   const look=new T.Vector3();
   const u=water.material.uniforms;
   u.shore.value=target.texture;
   let last=-Infinity;
   const update=(time,renderer,camera,lite)=>{
-    if(time>=last && time-last<(lite?.67:.10))return;
+    if(time>=last && time-last<(lobby?(lite?.6:.09):lite?.125:.048))return;
     last=time;
     reflected.copy(camera,false);
     reflected.layers.set(1);
@@ -284,11 +211,14 @@ export function shoreReflection(scene,water) {
     u.mirror.value.multiplyMatrices(reflected.projectionMatrix,reflected.matrixWorldInverse);
     const prev=renderer.getRenderTarget();
     const automatic=renderer.shadowMap.autoUpdate;
+    const alpha=renderer.getClearAlpha();
     renderer.shadowMap.autoUpdate=false;
     renderer.setRenderTarget(target);
+    renderer.setClearAlpha(0);
     try {
       renderer.render(scene,reflected);
     } finally {
+      renderer.setClearAlpha(alpha);
       renderer.setRenderTarget(prev);
       renderer.shadowMap.autoUpdate=automatic;
     }

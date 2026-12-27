@@ -1,4 +1,4 @@
-import { PALETTE, COURTS, WIDTH, LENGTH, COLS, ROWS, covers, clamp, springs, stage } from './court.js';
+import { PALETTE, COURTS, WIDTH, LENGTH, COLS, ROWS, elevation, covers, clamp, springs, stage } from './court.js';
 import { BOMB_RELOAD,RUSH_TIME } from './match.js';
 import { sound } from './effects.js';
 import { GUNS } from './gear.js';
@@ -16,7 +16,13 @@ export class Hud {
     this.floor.height=ROWS;
     this.tiles=this.floor.getContext('2d');
     this.pixels=this.tiles.createImageData(COLS,ROWS);
-    this.fills=[[245,239,217],[16,213,193],[255,85,123]];
+    this.fills=[[53,71,83],[16,213,193],[255,85,123]];
+    this.relief=new Uint8Array(COLS*ROWS);
+    for(let i=0;i<this.relief.length;i++) {
+      const x=((i%COLS+.5)/COLS-.5)*WIDTH;
+      const z=((Math.floor(i/COLS)+.5)/ROWS-.5)*LENGTH;
+      this.relief[i]=Math.round(elevation(x,z)*16);
+    }
     this.saved=-1;
     this.nextMap=0;
     this.lastCount=null;
@@ -51,7 +57,8 @@ export class Hud {
       const data=this.pixels.data, grid=match.paint.grid;
       for(let i=0;i<grid.length;i++) {
         const rgb=this.fills[grid[i]],j=i*4;
-        data[j]=rgb[0];data[j+1]=rgb[1];data[j+2]=rgb[2];data[j+3]=255;
+        const hill=grid[i]?0:this.relief[i];
+        data[j]=rgb[0]+hill;data[j+1]=rgb[1]+hill;data[j+2]=rgb[2]+hill;data[j+3]=255;
       }
       this.tiles.putImageData(this.pixels,0,0);
     }
@@ -60,10 +67,14 @@ export class Hud {
     if(this.id>=2)g.rotate(Math.PI);
     g.drawImage(this.floor,-w/2,-h/2,w,h);
     g.scale(w/WIDTH,h/LENGTH);
-    g.fillStyle='#738a99';
-    for(const b of covers)g.fillRect(b.x-b.w*.5,b.z-b.d*.5,b.w,b.d);
+    g.strokeStyle='#12212a';g.lineWidth=.13;
+    for(const b of covers) {
+      g.fillStyle=b.h<1?'#a3adb1':'#cfdae0';
+      g.fillRect(b.x-b.w*.5,b.z-b.d*.5,b.w,b.d);
+      g.strokeRect(b.x-b.w*.5,b.z-b.d*.5,b.w,b.d);
+    }
     if(!match.finished)for(const pad of springs){
-      g.fillStyle='#ffcf3b';g.strokeStyle='#6c4672';g.lineWidth=.25;
+      g.fillStyle='#ffcf3b';g.strokeStyle='#2a2320';g.lineWidth=.25;
       g.beginPath();g.arc(pad.x,pad.z,.89,0,Math.PI*2);g.fill();g.stroke();
     }
     const me=match.players[this.id];

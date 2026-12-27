@@ -29,111 +29,69 @@ export function drawIcons() {
   document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
 }
 
-// A two-colour sticker with individually tilted letters. Render at 2x to keep the outline smooth.
+// Hand-cut lettering follows the three diagonal stripes printed on the
+// freight cases. Geometry is in a 100-unit cap height, before the shear.
+const letters={
+  S:[73,'M72 0H22Q1 0 1 21V36Q1 52 16 57L43 65Q47 66 47 70V74Q47 78 41 78H2V100H51Q72 100 72 80V63Q72 48 58 43L31 35Q26 34 26 30V26Q26 22 32 22H72Z'],
+  O:[77,'M26 0H51Q76 0 76 25V75Q76 100 51 100H26Q1 100 1 75V25Q1 0 26 0ZM33 22Q26 22 26 30V70Q26 78 33 78H44Q51 78 51 70V30Q51 22 44 22Z'],
+  D:[77,'M2 0H49Q76 0 76 26V74Q76 100 49 100H2ZM27 22V78H42Q51 78 51 69V31Q51 22 42 22Z'],
+  A:[85,'M-1 100 23 0H62L86 100H59L55 82H29L25 100ZM33 62H51L42 21Z'],
+  P:[75,'M2 0H51Q74 0 74 24V48Q74 70 51 70H27V100H2ZM27 22V49H42Q49 49 49 42V29Q49 22 42 22Z'],
+  L:[60,'M2 0H27V77H64L58 100H2Z'],
+  H:[77,'M2 0H27V38H50V0H75V100H50V60H27V100H2Z'],
+  '!':[31,'M0 0H31L27 69H4ZM3 76H28V100H3Z']
+};
+
 export async function drawLogo(canvas) {
-  await document.fonts.load('1000 200px Nunito');
-  const g = canvas.getContext('2d');
+  await document.fonts.load('1000 25px Nunito');
+  const g=canvas.getContext('2d');
   g.setTransform(2,0,0,2,0,0);
   g.clearRect(0,0,576,310);
-  g.translate(283,148);
-  g.rotate(-.085);
-  g.textAlign='center';
-  g.textBaseline='alphabetic';
-  g.lineJoin='round';
-  const navy='#123454', paper='#fffdf2';
-  function line(word, size, y, width, colors, angles) {
-    const [shine,light,base,depth]=colors;
-    g.font='1000 '+size+'px Nunito, sans-serif';
-    const widths = [...word].map(c => g.measureText(c).width);
-    const spacing = -size*.027;
-    const total = widths.reduce((a,b)=>a+b,0)+spacing*(word.length-1);
-    const scaleX = width/total;
-    let x = -total/2;
-    const letters = widths.map((w,i)=>{
-      const pos=x+w/2;
-      x+=w+spacing;
-      return [word[i],pos,angles[i]||0,w];
-    });
-    g.save();
-    g.scale(scaleX,1);
-    for (const [stroke, dy, color] of [[27,6,navy],[25,-1,navy],[19,-1,paper],[9,3,navy],[8,-1,navy],[2,-1,depth]]) {
-      for (const [letter,cx,angle] of letters) {
-        g.save();g.translate(cx, y+dy);g.rotate(angle);
-        g.lineWidth=stroke;g.strokeStyle=color;
-        g.strokeText(letter,0,0);
-        g.restore();
+  g.save();
+  g.translate(90,20);
+  g.transform(1,0,-.199,1,0,0);
+  function line(word,y,w,h,start,end,base) {
+    const paths=[...word].map(k=>[letters[k][0],new Path2D(letters[k][1])]);
+    const full=paths.reduce((n,[advance])=>n+advance+5,0)-5;
+    g.save();g.translate(0,y);g.scale(w/full,h/100);
+    const coating=g.createLinearGradient(0,0,0,100);
+    coating.addColorStop(0,start);coating.addColorStop(.63,start);coating.addColorStop(1,end);
+    for(const [width,glyph] of paths){
+      for(const [dy,paint] of [[5,'#061720e0'],[2.7,base],[0,coating]]){
+        g.save();g.translate(0,dy);
+        g.fillStyle=paint;g.fill(glyph,'evenodd');g.restore();
       }
+      g.translate(width+5,0);
     }
-    // A tight bright bevel on the upper edge and a deeper row of colour
-    // underneath give each letter the finish of a moulded candy.
-    const layer=document.createElement('canvas');
-    layer.width=canvas.width;layer.height=canvas.height;
-    const a=layer.getContext('2d');
-    a.font=g.font;a.textAlign='center';a.textBaseline='alphabetic';
-    for (const [letter,cx,angle,w] of letters) {
-      g.save();g.translate(cx,y-1);g.rotate(angle);
-      g.fillStyle=depth;g.fillText(letter,0,0);
-      a.setTransform(g.getTransform());
-      const grad=a.createLinearGradient(0,-size*.747,0,0);
-      grad.addColorStop(0,shine);grad.addColorStop(.27,light);
-      grad.addColorStop(.55,base);grad.addColorStop(.88,base);grad.addColorStop(1,light);
-      a.fillStyle=grad;a.fillText(letter,0,-4);
-      a.save();
-      a.globalCompositeOperation='source-atop';
-      a.fillStyle='#fff7f236';a.beginPath();
-      a.ellipse(0,-size*.68,w*.62,size*.192,-.094,0,Math.PI*2);a.fill();
-      a.fillStyle='#ffffffd6';a.beginPath();
-      a.ellipse(-w*(letter==='A'?.047:.146),-size*.631,w*.116,size*.024,-.35,0,Math.PI*2);
-      a.fill();
-      if(w>60){
-        a.fillStyle='#ffffffb3';a.beginPath();a.arc(-w*.27,-size*.573,2.36,0,Math.PI*2);a.fill();
-        a.fillStyle='#ffffff40';
-        for(const [dx,dy,r] of [[.226,.165,3.6],[.259,.222,1.6],[-.286,.279,2.0]]) {
-          a.beginPath();a.arc(w*dx,-size*dy,r,0,Math.PI*2);a.fill();
-        }
-      }
-      a.restore();
-      g.restore();
-    }
-    g.save();g.resetTransform();g.drawImage(layer,0,0);g.restore();
     g.restore();
   }
-  function star(x,y,r,angle) {
-    g.save();g.translate(x,y);g.rotate(angle);
-    g.beginPath();
-    for(let i=0;i<10;i++) {
-      const a=i*Math.PI/5, l=i%2?r*.51:r;
-      g.lineTo(l*Math.sin(a),-l*Math.cos(a));
-    }
-    g.closePath();
-    g.lineWidth=7;g.strokeStyle=navy;g.stroke();
-    g.lineWidth=3.5;g.strokeStyle=paper;g.stroke();
-    g.fillStyle='#ffcf38';g.fill();
-    g.restore();
+  line('SODA',0,372,108,'#fffef8','#e1edef','#70949c');
+  for(let i=0;i<3;i++){
+    g.save();g.translate(386+32*i,0);g.transform(1,0,-.14,1,0,0);
+    g.fillStyle=['#00bcb1','#1adfca','#69f9d4'][i];
+    g.fillRect(13,0,23,108);g.restore();
   }
-  function drop(x,y,scale,angle,color) {
-    g.save();g.translate(x,y);g.rotate(angle);g.scale(scale,scale);
-    g.beginPath();g.moveTo(0,20);g.bezierCurveTo(-5,8,-14,-3,-11,-11);
-    g.bezierCurveTo(-9,-22,9,-22,11,-11);g.bezierCurveTo(14,-3,5,8,0,20);
-    for (const [w,c] of [[10,navy],[5,paper]]){g.strokeStyle=c;g.lineWidth=w;g.stroke();}
-    g.fillStyle=color;g.fill();
-    g.fillStyle=paper;g.beginPath();g.ellipse(-4,-10,2.35,4,.63,0,Math.PI*2);g.fill();g.restore();
+  line('SPLASH!',118,486,109,'#ffe264','#ffbd25','#b95b0f');
+  g.restore();
+  // Fine pinholes and the occasional scrape in the printed finish.
+  let seed=483;
+  const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  g.save();
+  g.globalCompositeOperation='source-atop';
+  for(let i=0;i<8700;i++) {
+    const a=rnd(),x=rnd()*556,y=rnd()*249;
+    g.fillStyle=a>.986?'#122e3772':'#24333920';
+    g.fillRect(x,y,.26+rnd()*(a>.986?4.8:1.41),.26+.96*rnd());
   }
-  drop(-209,-81,.83,-.65,'#28e0cc');
-  drop(-236,-53,.55,-1.06,'#ffdb54');
-  drop(208,-67,.95,.70,'#ff6a91');
-  drop(235,-41,.53,1.25,'#24d7ca');
-  line('SODA',141,-14,364,['#d8ffe8','#59f3ce','#00ccc4','#007d97'],[-.07,.07,-.04,.09]);
-  line('SPLASH!',124,80,477,['#ffe3c4','#ff91aa','#ff497b','#ba235d'],[-.12,-.055,.03,-.04,.075,.01,.08]);
-  star(223,-102,12,-.15);
-  g.save();g.translate(0,118);g.rotate(.026);
-  g.beginPath();g.roundRect(-121,-16,242,35,18);
-  g.lineWidth=5;g.strokeStyle=navy;g.stroke();g.fillStyle='#ffe46b';g.fill();
-  for(const x of [-108,108]) {
-    g.beginPath();g.arc(x,1.2,3.15,0,Math.PI*2);g.fillStyle=navy;g.fill();
-  }
-  g.font='1000 20px Nunito,"Yu Gothic UI",system-ui,sans-serif';
-  g.lineWidth=.76;g.strokeStyle=navy;g.fillStyle=navy;
+  g.restore();
+  g.save();g.translate(278,288);
+  g.fillStyle=g.strokeStyle='#f9fcfc';g.lineWidth=.68;
+  g.textAlign='center';g.textBaseline='middle';
+  g.font='1000 23.5px Nunito,"Yu Gothic UI",system-ui,sans-serif';
+  g.letterSpacing='4px';
   const jp='ソーダスプラッシュ！';
-  g.letterSpacing='1.3px';g.strokeText(jp,0,8);g.fillText(jp,0,8);g.restore();
+  g.strokeText(jp,2,0);g.fillText(jp,2,0);
+  const side=g.measureText(jp).width/2+19;
+  for(const sign of [-1,1])g.fillRect(sign*side,-1,sign*(217-side),2);
+  g.restore();
 }

@@ -5,8 +5,50 @@ import { Controller } from './controller.js';
 import { Link } from './sync.js';
 import { sound } from './effects.js';
 import { playerFor } from './room.js';
-import { setStage } from './court.js';
+import { setStage,stage } from './court.js';
 import { chooseHats } from './wardrobe.js';
+
+// Keep at most one unopened court ready. Submit shader compilation while
+// the lobby is showing. The match clock and network stay entirely idle.
+let ready=null;
+export function warmup(display,index,id) {
+  const r=display.renderer;
+  if(id<0||!r.extensions.has('KHR_parallel_shader_compile'))return;
+  if(ready&&ready.index===index&&ready.area.localId===id&&ready.quality===display.preset)return;
+  const previous=stage, target=r.getRenderTarget();
+  let area;
+  try {
+    setStage(index);
+    area=new Pier(display,id);
+    if(display.lens && (display.preset===1||!display.autoLite))r.setRenderTarget(display.lens.frame);
+    // compile() queues the jobs without waiting for GL completion. The
+    // WebGL extension lets other frames render until we need these programs.
+    r.compile(area.scene,area.camera);
+    ready?.area.dispose();
+    ready={area,index,quality:display.preset};
+  }catch(err){
+    area?.dispose();
+    console.warn('Court preparation deferred',err);
+  }finally{
+    r.setRenderTarget(target);
+    setStage(previous);
+  }
+}
+
+function openCourt(display,id,players) {
+  const cached=ready;
+  ready=null;
+  if(cached){
+    const {area,index}=cached;
+    if(index===stage && area.localId===id && area.display===display){
+      area.equip(players);
+      area.resize();
+      return area;
+    }
+    area.dispose();
+  }
+  return new Pier(display,id,players);
+}
 
 export function start({display, room, team, onPause, onResult, touch, options={}}) {
   const seats=room?room.members.slice():[0];
@@ -24,7 +66,7 @@ export function start({display, room, team, onPause, onResult, touch, options={}
   chooseHats(match.players,options.hats);
   match.options=options;
   const me=match.players[id];
-  const pier=new Pier(display,id,match.players);
+  const pier=openCourt(display,id,match.players);
   const hud=new Hud(id,touch);
   const control=new Controller(document.getElementById('game'),me.yaw,touch,onPause);
   control.sensitivity=options.sensitivity||1;
