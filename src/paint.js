@@ -63,6 +63,15 @@ export class Paint {
     return clamp(this.counts[team] / this.layout.floorArea * 100, 0, 100);
   }
 
+  // The last painted tile can decide a round. Never round a win into a tie.
+  resultLabels() {
+    const score=[this.percent(0),this.percent(1)];
+    let digits=1;
+    while(digits<3 && this.counts[0]!==this.counts[1] &&
+          score[0].toFixed(digits)===score[1].toFixed(digits))digits++;
+    return score.map(value=>value.toFixed(digits));
+  }
+
   // Four two-bit cells fit into one byte. Full maps allow recovery from missed frames.
   pack() {
     if(this.packedVersion===this.version)return this.packed;

@@ -1,5 +1,5 @@
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const prefix = 'soda-pier-v3-';
+const prefix = 'soda-pier-v4-';
 const HEARTBEAT = 2800;
 const codeOf = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), n => alphabet[n % 32]).join('');
 let localCheck, peerScript;

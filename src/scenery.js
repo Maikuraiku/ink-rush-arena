@@ -71,7 +71,7 @@ export class Toys {
 function skyDome() {
   return new T.Mesh(new T.SphereGeometry(170, 32, 20), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog:false,
-    uniforms:{dusk:{value:0}},
+    uniforms:{dusk:{value:0},night:{value:0},clock:{value:0}},
     vertexShader: `
       varying vec3 direction;
       void main() {
@@ -81,6 +81,13 @@ function skyDome() {
     fragmentShader: `
       varying vec3 direction;
       uniform float dusk;
+      uniform float night;
+      uniform float clock;
+      float randomAt(vec2 p){
+        vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return fract((q.x+q.y)*q.z);
+      }
       void main() {
         vec3 d=normalize(direction);
         float t=pow(clamp((d.y+.035)*2.06,0.,1.),.76);
@@ -92,6 +99,23 @@ function skyDome() {
         evening+=vec3(.79,.46,.20)*exp(-6.*sun);
         evening=mix(evening,vec3(1.,1.,.8),1.-smoothstep(.048,.051,sun));
         c=mix(c,evening,dusk);
+        if(night>.5) {
+          vec2 dome=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)));
+          float haze=sin(5.*dome.x+sin(1.7*dome.x)+d.y*3.)*.025;
+          c=mix(vec3(.19,.102,.46),vec3(.017,.028,.196),smoothstep(-.04,.21,d.y+haze));
+          c=mix(c,vec3(.003,.008,.041),smoothstep(.14,.65,d.y));
+          float moon=length(d-normalize(vec3(.39,.138,-1.)));
+          c+=vec3(.18,.33,.46)*exp(-moon*13.);
+          c=mix(c,vec3(1.,.949,.71),1.-smoothstep(.037,.04,moon));
+          vec2 stars=dome*24.;
+          vec2 cell=floor(stars);
+          float h=randomAt(cell);
+          vec2 offset=fract(stars)-.18-.64*vec2(randomAt(cell+2.7),randomAt(cell+9.9));
+          float sz=.016+h*h*.03;
+          float glint=1.-smoothstep(.0,sz+.012,length(offset));
+          if(h>.94)glint+=.73*(1.-smoothstep(.0,.12,abs(offset.x)+abs(offset.y)+42.*abs(offset.x*offset.y)));
+          c+=vec3(.75,.91,1.)*glint*(.62+.38*sin(clock*2.+h*42.))*step(.54,h);
+        }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`
@@ -100,7 +124,7 @@ function skyDome() {
 
 function waterPlane() {
   const material = new T.ShaderMaterial({
-    uniforms: { clock: { value: 0 },dusk:{value:0} },
+    uniforms: { clock: { value: 0 },dusk:{value:0},night:{value:0} },
     vertexShader: `
       varying vec3 world;
       void main(){
@@ -111,9 +135,11 @@ function waterPlane() {
       varying vec3 world;
       uniform float clock;
       uniform float dusk;
+      uniform float night;
       void main(){
         vec2 p=world.xz;
         float t=clock*.72;
+        p+=.17*vec2(sin(p.y*1.1+sin(p.x*.63)+t),sin(p.x*.76-p.y*1.34-t*.75));
         float ripple=sin(p.x*1.7+t+sin(p.y*3.))+sin(p.y*4.3-t)+sin(p.x*.6+p.y*8.2+t);
         float depth=smoothstep(12.,110.,length(p-cameraPosition.xz));
         vec3 base=mix(vec3(.021,.70,.70),vec3(.018,.45,.77),depth*1.4);
@@ -124,7 +150,15 @@ function waterPlane() {
         float glitter=smoothstep(.35,1.7,ripple)*smoothstep(.87,1.,dot(dir,normalize(vec2(.29,-1.))));
         eve+=vec3(.85,.41,.14)*glitter+vec3(.31,.18,.19)*smoothstep(2.12,2.41,ripple);
         vec3 horizon=mix(vec3(.71,.92,.98),vec3(1.,.55,.34),dusk);
-        gl_FragColor=vec4(mix(mix(base,eve,dusk),horizon,smoothstep(55.,126.,length(world-cameraPosition))),1.);
+        vec3 water=mix(base,eve,dusk);
+        if(night>.5) {
+          float city=pow(.5+.5*sin(27.*dir.x+ripple*.56+cos(5.*dir.y)),6.);
+          water=mix(vec3(.009,.032,.19),vec3(.066,.21,.40),.52+.15*ripple);
+          water+=vec3(.4,.2,.39)*city*smoothstep(.61,1.94,ripple);
+          water+=vec3(.28,.71,.75)*smoothstep(2.27,2.64,ripple);
+          horizon=vec3(.15,.095,.34);
+        }
+        gl_FragColor=vec4(mix(water,horizon,smoothstep(55.,126.,length(world-cameraPosition))),1.);
         #include <colorspace_fragment>
       }`
   });
@@ -183,6 +217,19 @@ function wheel(radius) {
   rim.add('drum', '#fcc35c', 0,0,.46,radius*.40,1,radius*.40,Math.PI/2);
   rim.add('drum', ivory, 0,0,1,radius*.235,.21,radius*.235,Math.PI/2);
   const rotator=rim.build(false);
+  const garland=new Toys();
+  for(let i=0;i<60;i++) {
+    const a=i*TAU/60;
+    garland.add('ball',['#ffda75','#7effee','#ff96de'][Math.floor(i/5)%3],
+      Math.sin(a)*radius,Math.cos(a)*radius,.31,.175,.175,.175);
+  }
+  for(let i=0;i<12;i++) {
+    const a=i*TAU/12;
+    garland.beam(i%2?'#ff8bb5':'#6dedff',[0,0,.16],[.78*radius*Math.sin(a),.78*radius*Math.cos(a),.16],.035);
+  }
+  const lamps=garland.build(false,true);
+  lamps.visible=false;
+  rotator.add(lamps);
   group.add(rotator);
   const cabins=[];
   for (let i=0;i<12;i++) {
@@ -193,7 +240,7 @@ function wheel(radius) {
     const mesh=pod.build(false);
     cabins.push(mesh); group.add(mesh);
   }
-  return {group, update(t) {
+  return {group, lamps, update(t) {
     rotator.rotation.z = t*.075;
     cabins.forEach((pod, i)=>{
       const a = i*TAU/12 - rotator.rotation.z;
@@ -287,7 +334,7 @@ export function addCoast(scene, lobby) {
       return {object,x,y,i};
     });
   const run=time=>{
-    water.material.uniforms.clock.value=time;
+    sky.material.uniforms.clock.value=water.material.uniforms.clock.value=time;
     ferris.update(time);
     for (const {object,x,y,i} of floats) {
       object.position.x=x+Math.sin(time*.22+i)*.85;
@@ -295,10 +342,14 @@ export function addCoast(scene, lobby) {
     }
     cloudBank.rotation.y=Math.sin(time*.027)*.14;
   };
-  run.twilight=on=>{
+  run.setTime=mode=>{
+    const on=mode===1,night=mode===2;
     sky.material.uniforms.dusk.value=water.material.uniforms.dusk.value=+on;
-    scene.fog.color.set(on?'#f8a99b':'#b1e5f6');
+    sky.material.uniforms.night.value=water.material.uniforms.night.value=+night;
+    scene.fog.color.set(night?'#654e9d':on?'#f8a99b':'#b1e5f6');
     cloudBank.material.color.set(on?'#ffb7ae':'#ffffff');
+    cloudBank.visible=!night;
+    ferris.lamps.visible=night;
   };
   return run;
 }
@@ -316,7 +367,19 @@ export function lighting(scene, lobby) {
   const rim=new T.DirectionalLight(0xbdeeff,1.1);
   rim.position.set(2,3,-6);
   scene.add(fill,sun,sun.target,rim);
-  sun.setDusk=on=>{
+  sun.setTime=mode=>{
+    const on=mode===1;
+    if(mode===2) {
+      sun.color.set('#bddbff');
+      sun.intensity=lobby?2.03:1.51;
+      sun.position.set(lobby?-4:-17,lobby?6:25,lobby?3:15);
+      fill.color.set('#b5beff');
+      fill.groundColor.set('#eba1ec');
+      fill.intensity=lobby?1.71:1.45;
+      rim.color.set('#ff90de');
+      rim.intensity=1.85;
+      return;
+    }
     sun.color.set(on?'#ffc08c':'#fff1d1');
     sun.intensity=on?1.87:2.05;
     sun.position.set(lobby?-4:-14, lobby?7:on?17:29, lobby?4:on?-17:9);

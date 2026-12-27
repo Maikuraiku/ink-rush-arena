@@ -1,13 +1,14 @@
 import * as T from '../vendor/three.module.js';
 import { PALETTE, clamp } from './court.js';
 import { Toys } from './scenery.js';
+import { HATS,hatId } from './wardrobe.js';
 
 const palettes = [
   { Soda: '#08cfc2', DeepSoda: '#0084a7', Foam: '#a6ffeb' },
   { Soda: '#ff587d', DeepSoda: '#c72b5e', Foam: '#ffd0c2' }
 ];
 
-let template;
+let template,hats;
 const materials = [new Map(), new Map()];
 const kits = new Map();
 function attachment(gun,team) {
@@ -40,8 +41,12 @@ function attachment(gun,team) {
 }
 export async function loadMochi() {
   const url = new URL('../assets/mochi.glb', import.meta.url);
-  const { scene } = await new T.GLTFLoader().loadAsync(url.href);
-  template = scene;
+  const hatUrl=new URL('../assets/hats.glb', import.meta.url);
+  const loader=new T.GLTFLoader();
+  const [body,styles]=await Promise.all([loader.loadAsync(url.href),loader.loadAsync(hatUrl.href)]);
+  template=body.scene;
+  hats=HATS.map(({key})=>key?styles.scene.getObjectByName(key):null);
+  if(hats.slice(1).some(hat=>!hat))throw new Error('Missing wearable');
   for (const child of template.children) {
     if (!child.name) throw new Error('Missing mascot part');
   }
@@ -94,12 +99,24 @@ export class Mochi {
   setTeam(team) {
     const previous=this.gun||0;
     this.extra?.removeFromParent();
+    this.accessory?.removeFromParent();
     this.team = team;
     this.puppet.traverse(node => {
       if (!node.isMesh) return;
       node.material = finish(node.userData.base, team);
     });
     this.setGun(previous);
+    if(this.accessory)this.parts.Helmet.add(this.accessory);
+  }
+
+  setHat(value) {
+    this.accessory?.removeFromParent();
+    this.hat=hatId(value);
+    this.accessory=hats[this.hat]?.clone(true);
+    if(!this.accessory)return;
+    this.accessory.position.set(0,2.032-this.home.Helmet.y,.018);
+    this.accessory.traverse(node=>{if(node.isMesh)node.castShadow=true;});
+    this.parts.Helmet.add(this.accessory);
   }
 
   setGun(gun) {
@@ -129,6 +146,11 @@ export class Mochi {
     Helmet.rotation.z = idle ? -.078 + .046 * Math.sin(time * 1.5) : -.04 * stride;
     Helmet.rotation.x = idle ? -.06 + bob * .018 : -pitch * .45;
     Helmet.rotation.y = idle ? Math.sin(time * .9) * .061 : 0;
+    if(this.accessory){
+      const sway=this.hat===1||this.hat===5?.104:.037;
+      this.accessory.rotation.z=sway*(idle?.61*Math.sin(time*3.3):walk*Math.sin(step-.7));
+      this.accessory.rotation.x=.05*walk*Math.cos(step*2);
+    }
     for (const [side, boot] of [[1, BootL], [-1, BootR]]) {
       boot.rotation.x = grounded ? side * .67 * stride : side * .50;
       boot.position.y = this.home[side === 1 ? 'BootL' : 'BootR'].y + Math.max(0, side * stride * .115);

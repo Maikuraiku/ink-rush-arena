@@ -4,6 +4,8 @@ import { WIDTH, LENGTH, COLS, ROWS, covers, elevation, PALETTE, hash, clamp, sta
 import { Mochi } from './toy.js';
 import { GUNS, aimScale } from './gear.js';
 import { bubbleShield, FoamRings } from './foam.js';
+import { addLagoon } from './lagoon.js';
+import { Bombs } from './bombs.js';
 
 const cream = '#fff8de', navy = '#344d6d', lemon = '#ffbd42';
 const TAU = Math.PI * 2;
@@ -17,16 +19,18 @@ function courtTexture() {
   g.scale(unit,unit);
   g.fillStyle='#9eb7c4';
   g.fillRect(0,0,WIDTH,LENGTH);
-  const tiles = stage===1?['#c7cde5','#d9d7ed','#d9d9ec','#dbdaec','#c9d3e4']:['#e0dccb','#dedccb','#dedacd','#e4e2d4','#e2e1d4'];
+  const tiles = stage===2?['#666eaa','#727bb2','#7376ac','#7272ac','#686ca0']:
+    stage===1?['#c7cde5','#d9d7ed','#d9d9ec','#dbdaec','#c9d3e4']:['#e0dccb','#dedccb','#dedacd','#e4e2d4','#e2e1d4'];
+  if(stage===2){g.fillStyle='#4d4788';g.fillRect(0,0,WIDTH,LENGTH);}
   for (let iz=0;iz<LENGTH/2;iz++) for (let ix=0;ix<WIDTH/2;ix++) {
     const x=ix*2,z=iz*2;
     const high=elevation(x-WIDTH/2+1,z-LENGTH/2+1)>.39;
-    g.fillStyle=high?(stage===1?'#ffcfb2':'#f9dfac'):tiles[Math.floor(hash(ix,iz)*tiles.length)];
+    g.fillStyle=high?['#f9dfac','#ffcfb2','#9687ce'][stage]:tiles[Math.floor(hash(ix,iz)*tiles.length)];
     g.fillRect(x+.017,z+.018,1.967,1.967);
     g.fillStyle=high?'#eac884':'#bdc6c5';
     g.fillRect(x+.13,z+.13,.057,.057);
     g.fillRect(x+1.81,z+1.81,.057,.057);
-    g.strokeStyle='#ffffff8a';g.lineWidth=.035;
+    g.strokeStyle=stage===2?'#f1cbff5e':'#ffffff8a';g.lineWidth=.035;
     g.strokeRect(x+.044,z+.044,1.91,1.91);
   }
   g.translate(WIDTH/2,LENGTH/2);
@@ -42,7 +46,7 @@ function courtTexture() {
   g.rotate(-.14);
   g.font='1000 1.12px Nunito, sans-serif';
   g.textAlign='center';g.textBaseline='middle';
-  g.fillStyle='#fffcf3';g.fillText(stage===1?'SUN':'SODA',0,-.42);g.fillText(stage===1?'SET':'PIER',0,.5);
+  g.fillStyle='#fffcf3';g.fillText(['SODA','SUN','STAR'][stage],0,-.42);g.fillText(['PIER','SET','POP'][stage],0,.5);
   g.restore();
   for(const team of [0,1]) {
     g.save();
@@ -139,7 +143,7 @@ function courtFloor(scene) {
   };
 }
 
-function props(scene) {
+function props(scene,centre) {
   const t=new Toys();
   t.add('box','#458bb0',0,-.69,0,WIDTH+1.06,1.2,LENGTH+1.06);
   t.add('box',cream,0,-.23,0,WIDTH+1.1,.14,LENGTH+1.1);
@@ -191,7 +195,8 @@ function props(scene) {
       continue;
     }
     const shop=kind==='stall';
-    const color=stage===1?(shop?'#e17baf':(z>0?'#7161c8':'#516bb7')):
+    const color=stage===2?(shop?'#4b3995':(z>0?'#3385cc':'#ca5393')):
+      stage===1?(shop?'#e17baf':(z>0?'#7161c8':'#516bb7')):
       shop?'#8393db':(z>0?'#3db8c1':'#ed7c8c');
     t.add('round',color,x,mid-.06,z,w,h-.13,d);
     t.add('round',navy,x,y+.109,z,w+.05,.21,d+.05);
@@ -220,9 +225,8 @@ function props(scene) {
     }
   }
   const fixtures=t.build();
-  // Cut a soft, dithered window through the foreground when the camera passes
-  // behind a cooler. Only geometry closer than the player can be affected.
-  const centre=new T.Vector3();
+  // Keep the local player in view behind cover or another mascot. Only geometry
+  // between the camera and the player's centre is cut away.
   fixtures.material.onBeforeCompile=shader=>{
     shader.uniforms.playerView={value:centre};
     shader.fragmentShader='uniform vec3 playerView;\n'+shader.fragmentShader;
@@ -238,7 +242,7 @@ function props(scene) {
     `);
   };
   scene.add(fixtures);
-  return centre;
+  return fixtures.material.onBeforeCompile;
 }
 
 function runnerLabel(text,color) {
@@ -289,18 +293,32 @@ export class Pier {
     this.camera=new T.PerspectiveCamera(58,1,.06,220);
     this.scenery=addCoast(this.scene,false);
     this.sun=lighting(this.scene,false);
-    this.scenery.twilight(stage===1);
-    this.sun.setDusk(stage===1);
+    this.scenery.setTime(stage);
+    this.sun.setTime(stage);
     this.transfer=courtFloor(this.scene);
-    this.playerView=props(this.scene);
+    this.playerView=new T.Vector3();
+    const cutAway=props(this.scene,this.playerView);
+    this.foreground=new Map();
+    this.lagoon=addLagoon(this.scene);
     this.localId=localId;
     this.runners=[0,1,2,3].map(id=>avatar(id,localId));
     this.runners.forEach((r,id)=>{
       this.scene.add(r.group);
       r.actor.setGun(players?.[id]?.gun||0);
+      r.actor.setHat(players?.[id]?.hat||0);
+      if(id!==localId)r.actor.root.traverse(node=>{
+        if(!node.isMesh||!node.material.isMeshStandardMaterial)return;
+        if(!this.foreground.has(node.material)){
+          const copy=node.material.clone();
+          copy.onBeforeCompile=cutAway;
+          this.foreground.set(node.material,copy);
+        }
+        node.material=this.foreground.get(node.material);
+      });
     });
     this.spots=[];
     this.ripples=new FoamRings(this.scene);
+    this.bombs=new Bombs(this.scene);
     this.drops=new T.InstancedMesh(new T.SphereGeometry(1,10,7),new T.MeshStandardMaterial({roughness:.26}),410);
     this.drops.frustumCulled=false;
     this.drops.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -331,7 +349,8 @@ export class Pier {
     }
     if(event.type==='spawn'||event.type==='pop')this.ripples.emit(event.x,event.z,event.team,1.82,.41);
     if(event.type==='rush')this.ripples.emit(event.x,event.z,event.team,2.1,.56);
-    const size={pop:32,splash:5,blast:44,hit:9,spawn:14,rush:28}[event.type]||0;
+    if(event.type==='spring')this.ripples.emit(event.x,event.z,event.team,1.72,.34);
+    const size={pop:32,splash:5,blast:44,hit:9,spawn:14,rush:28,spring:17}[event.type]||0;
     for(let i=0;i<size && this.spots.length<350;i++) {
       const a=Math.random()*TAU, wide=size>20;
       const v=(.9+Math.random()*2.1)*(wide?2.45:1);
@@ -373,6 +392,7 @@ export class Pier {
   draw(match, aim, now, dt) {
     const time=now*.001, me=match.players[this.localId];
     this.scenery(time);
+    this.lagoon(time);
     this.transfer(match.paint);
     this.placeCamera(me,aim,dt);
     for (const p of match.players) {
@@ -422,7 +442,10 @@ export class Pier {
       r.ring.visible=!ghost&&p.grounded;
       r.shadow.visible=!ghost&&p.grounded;
       r.ring.scale.setScalar(p.diving?.76:1);
-      if(r.tag)r.tag.visible=!p.diving&&!ghost;
+      if(r.tag){
+        const view=this.aim.set(p.x,p.y+2.1,p.z).applyMatrix4(this.camera.matrixWorldInverse);
+        r.tag.visible=!p.diving&&!ghost&&view.z<-3.6;
+      }
     }
     this.ripples.update(dt);
     let n=0;
@@ -433,8 +456,9 @@ export class Pier {
       this.drops.setMatrixAt(n,m.matrix);
       this.drops.setColorAt(n++,this.tint.set(PALETTE[team]));
     };
+    this.bombs.begin();
     for(const shot of match.shots) {
-      if(shot.bomb)droplet(shot.x,shot.y,shot.z,.263,.263,.263,shot.team);
+      if(shot.bomb)this.bombs.draw(shot,time);
       else {
         const tip=this.runners[shot.owner].actor.nozzle();
         const grip=clamp(1-(GUNS[shot.gun].life-shot.life)/.066,0,1);
@@ -458,6 +482,7 @@ export class Pier {
   dispose() {
     // Mascot geometry and its shared materials live for the lifetime of the application.
     for(const r of this.runners)r.group.remove(r.actor.root);
+    for(const material of this.foreground.values())material.dispose();
     this.drops.dispose();
     this.sun.shadow.dispose();
     this.scene.traverse(o=>{

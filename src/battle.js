@@ -6,6 +6,7 @@ import { Link } from './sync.js';
 import { sound } from './effects.js';
 import { playerFor } from './room.js';
 import { setStage } from './court.js';
+import { chooseHats } from './wardrobe.js';
 
 export function start({display, room, team, onPause, onResult, touch, options={}}) {
   const seats=room?room.members.slice():[0];
@@ -20,6 +21,7 @@ export function start({display, room, team, onPause, onResult, touch, options={}
     p.seat=seat;
     p.gun=p.bot?(p.id%2?1:0):(options.loadout?.[seat]||0);
   }
+  chooseHats(match.players,options.hats);
   match.options=options;
   const me=match.players[id];
   const pier=new Pier(display,id,match.players);
@@ -47,6 +49,7 @@ export function start({display, room, team, onPause, onResult, touch, options={}
     }
     control.updateAngles(Math.min(.1,dt));
     hud.touch=control.touch;
+    hud.pad=control.padActive;
     accrued+=dt;
     const input=control.read();
     if (accrued>=STEP) {
@@ -95,6 +98,7 @@ export function start({display, room, team, onPause, onResult, touch, options={}
           else if(distance<12)sound.play(['spray','fan','jet'][gun],.28*(1-distance/12),pan);
         }
         if(event.type==='throw'&&event.id===id)sound.play('toss');
+        if(event.type==='spring'&&event.id===id)sound.play('spring');
         if(event.type==='rush'&&event.id===id){
           hud.notify('ソーダラッシュ！ 5秒間インク使い放題',now,1630);
           sound.play('rush');
@@ -126,6 +130,7 @@ export function start({display, room, team, onPause, onResult, touch, options={}
   },150):0;
   return {
     get over(){return over;},
+    setPad(pad){control.setPad(pad);},
     sensitivity(value){control.sensitivity=value;},
     accept(packet,from){links.get(from)?.accept(packet,performance.now());},
     drop(seat){

@@ -8,8 +8,10 @@ export const RADIUS = 0.43;
 export const ROUND_TIME = 90;
 export const PALETTE = ['#12d6c4', '#ff5277'];
 export const NAMES = ['ミント', 'ピーチ'];
-export const COURTS = ['ソーダピア','夕凪マリーナ'];
+export const COURTS = ['ソーダピア','夕凪マリーナ','星降るラグーン'];
 export let stage = 0;
+export const springs=[];
+export const SPRING_RADIUS=1.02;
 export const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 export const lerp = (a, b, weight) => a + (b - a) * weight;
 export function angleDiff(a, b) {
@@ -19,6 +21,10 @@ export function angleDiff(a, b) {
 export function elevation(x, z) {
   // The middle is a low, four-sided ramp. The outer banks make two raised flank routes.
   const ax = Math.abs(x), az = Math.abs(z);
+  if(stage===2) {
+    // Two east–west ridges leave a protected channel in the middle.
+    return clamp(Math.min((4.2-Math.abs(az-6.4))/2.35,(10.5-ax)/3.5),0,1)*1.82;
+  }
   if(stage===1) {
     const piers=clamp(Math.min((4.55-Math.abs(ax-6.4))/2.95,(11.5-az)/4.5),0,1);
     return piers*1.72;
@@ -37,9 +43,23 @@ function pair(x, z, w, d, h, kind) {
 
 // One arena is active per page. Select it before constructing a match or its renderer.
 export function setStage(value) {
-  stage=value===1?1:0;
+  stage=value===1||value===2?value:0;
   covers.length=0;
-  if(stage===1) {
+  springs.length=0;
+  if(stage===2) {
+    pair(-4.62,14.65,3.15,1.6,1.82,'cooler');
+    pair(5.75,13.25,2.05,2.1,1.74,'stall');
+    pair(-10.85,11.85,3.35,1.12,.82,'rail');
+    pair(4.25,6.75,2.65,1.4,1.3,'cooler');
+    pair(-4.9,5.9,1.36,2.37,.82,'rail');
+    pair(-12.2,5.45,2.06,2.4,1.8,'cooler');
+    pair(-8.4,.84,2.1,1.75,1.6,'stall');
+    pair(2.7,.85,1.5,1.32,1.3,'cooler');
+    pair(12.5,.88,1.29,2.6,.81,'rail');
+    for(const sign of [-1,1]) {
+      springs.push({x:-1.54*sign,z:12.45*sign},{x:-5.35*sign,z:.12*sign});
+    }
+  }else if(stage===1) {
     pair(4.0,14.45,2.8,1.55,1.7,'cooler');
     pair(-6.0,15.1,3.3,1.2,.8,'rail');
     pair(-1.0,11.75,1.45,2.3,1.1,'cooler');
