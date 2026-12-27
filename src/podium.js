@@ -89,6 +89,7 @@ export function podium(scene,contact) {
         pet.setTeam(list[i].team);
         pet.setGun(list[i].gun);
         pet.setHat(list[i].hat);
+        pet.setSuit(list[i].suit);
       });
     },
     pose(time){

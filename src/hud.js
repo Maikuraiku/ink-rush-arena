@@ -1,13 +1,52 @@
 import { PALETTE, COURTS, WIDTH, LENGTH, COLS, ROWS, CELLS, elevation, covers, clamp, springs, stage, decks, upperAt } from './court.js';
 import { BOMB_RELOAD,RUSH_TIME } from './match.js';
 import { sound } from './effects.js';
+import { validSeat, playerName, seats } from './squads.js';
+import { icon } from './brand.js';
+import { viewTeam,ruleFor,sizeLabel } from './rules.js';
+import { scoreHud,mapGoals } from './hudscore.js';
 import { GUNS } from './gear.js';
 
 const $=id=>document.getElementById(id);
 
 export class Hud {
-  constructor(id, touch) {
+  constructor(id,touch,size=2,mode=0) {
     this.id=id;
+    this.size=size;
+    const rule=ruleFor(mode);
+    this.second=!rule.solo&&id>=size;
+    $('game').classList.toggle('individual',!!rule.solo);
+    $('game').classList.toggle('sniper',!!rule.sniper);
+    $('game').classList.toggle('artillery',!!rule.bombs);
+    $('game').classList.remove('zoomed');
+    $('bomb').setAttribute('aria-label',rule.sniper?'スコープ切替':'ソーダボム');
+    $('bomb').querySelector('svg').outerHTML=icon(rule.sniper?'aim':'bomb');
+    $('crews').hidden=!!rule.solo;
+    $('rush').hidden=!!(rule.sniper||rule.bombs);
+    $('bomb').hidden=!!rule.bombs;
+    $('zone-status').hidden=rule.goal!=='zone';
+    $('viewfinder').hidden=true;
+    $('rule-note').textContent=rule.name;
+    this.chain=0;
+    this.tagTime=-Infinity;
+    this.finishUntil=this.comboUntil=0;
+    this.feed=[];
+    this.pips=seats(2*size).map(i=>{
+      const el=document.createElement('i');
+      if(i===id)el.className='me';
+      return el;
+    });
+    $('crews').replaceChildren(...[0,1].map(team=>{
+      const row=document.createElement('div');
+      row.append(...this.pips.slice(team*size,(team+1)*size));
+      return row;
+    }));
+    $('feed').replaceChildren();
+    $('combo').hidden=$('finish-call').hidden=$('velocity').hidden=true;
+    $('game').classList.remove('final-push');
+    this.speedCanvas=$('velocity');
+    this.lines=this.speedCanvas.getContext('2d');
+    this.motion=0;
     this.touch=touch;
     this.map=$('map');
     this.ctx=this.map.getContext('2d');
@@ -27,23 +66,83 @@ export class Hud {
     this.nextMap=0;
     this.lastCount=null;
     this.still=matchMedia('(prefers-reduced-motion: reduce)');
-    $('shout').dataset.stage=COURTS[stage];
+    $('shout').dataset.stage=rule.short+'　'+COURTS[stage]+'　'+sizeLabel(size,mode);
     this.lastSec=-1;
     this.hitUntil=0;
     this.hurtUntil=0;
     this.tipUntil=0;
     this.instructions=touch?'左で移動　右で視点操作　照準ボタンで連射':'マウスで狙い、左クリックで連射';
     $('game').classList.toggle('touch',touch);
-    $('game').classList.toggle('second',id>=2);
+    $('game').classList.toggle('second',this.second);
     $('shout').hidden=$('toast').hidden=true;
     $('danger').hidden=true;
   }
   hit(now) { this.hitUntil=now+155; }
   hurt(source,now) {
-    if(![0,1,2,3].includes(source))return;
+    if(!validSeat(source,this.size*2))return;
     this.threat=source;
     this.hurtUntil=now+910;
   }
+  knockout(match,event,now){
+    const {id,source}=event;
+    const entry=document.createElement('div');
+    entry.className=source===this.id||id===this.id?'involved':'';
+    const label=i=>{
+      const name=document.createElement('strong');
+      name.textContent=playerName(match.players[i],this.id,true);
+      name.className=viewTeam(match.players[i],this.id)?'peach':'mint';
+      return name;
+    };
+    const mark=document.createElement('span');
+    mark.textContent='KO';
+    entry.append(label(source),mark,label(id));
+    this.feed.push({entry,until:now+2800});
+    if(this.feed.length>3)this.feed.shift().entry.remove();
+    $('feed').prepend(entry);
+    if(id===this.id){this.chain=0;this.comboUntil=0;}
+    if(source!==this.id)return;
+    this.chain=match.time-this.tagTime<=5.5?this.chain+1:1;
+    this.tagTime=match.time;
+    this.comboUntil=now+1450;
+    const combo=$('combo');
+    combo.hidden=false;
+    combo.textContent=this.chain>1?this.chain+' 連続 KO！':'KO！';
+    if(!this.still.matches)combo.animate([
+      {scale:'.64',rotate:'-11deg',opacity:0},{scale:'1.17',rotate:'-3deg',offset:.34},
+      {scale:'1',rotate:'0deg',opacity:1}],{duration:275,easing:'ease-out'});
+    sound.play(this.chain>1?'combo':'tag');
+  }
+
+  // Leave the middle 60 percent clear, including the reticle. The streaks
+  // run outwards from the centre without changing mouse aim or camera pose.
+  streaks(me,now){
+    const c=this.speedCanvas;
+    const desired=me.dead>0||this.still.matches?0:Math.min(1,
+      Math.max(0,me.speed-7)*.17+Math.max(0,Math.abs(me.vy)-5)*.071+(me.rush>0?.65:0));
+    this.motion+=(desired-this.motion)*.32;
+    if(this.still.matches||this.motion<.025){c.hidden=true;return;}
+    c.hidden=false;
+    const w=960,h=Math.max(260,Math.round(w*innerHeight/Math.max(innerWidth,1)));
+    if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+    const g=this.lines;
+    g.clearRect(0,0,w,h);
+    g.save();g.translate(w/2,h/2);g.scale(w/2,h/2);
+    for(let i=0;i<52;i++){
+      const a=i*2.39996,x=Math.cos(a),y=Math.sin(a);
+      const d=1/Math.max(Math.abs(x),Math.abs(y));
+      const t=(now*.0017+i*.755+(i%5)*now*.000194)%1;
+      const r=d*(.65+t*.57),span=d*(.117+.027*(i%5));
+      g.fillStyle=i%4===0?PALETTE[viewTeam(me,this.id)]:'#f4fffe';
+      g.globalAlpha=(.22+.11*(i%3))*this.motion*Math.sin(t*Math.PI);
+      const thick=.0018+.001*(i%3);
+      g.beginPath();g.moveTo(x*r,y*r);
+      g.lineTo(x*(r+span)+y*thick,y*(r+span)-x*thick);
+      g.lineTo(x*(r+span)-y*thick,y*(r+span)+x*thick);
+      g.closePath();g.fill();
+    }
+    g.restore();
+  }
+
   notify(text, now, duration=1400) {
     $('toast').hidden=false;
     $('toast').textContent=text;
@@ -67,7 +166,7 @@ export class Hud {
         const stripe=(i%COLS+Math.floor(i/COLS))%5;
         const focus=both?(match.finished?stripe<3:(upper?stripe!==0:stripe===0)):height>=0;
         const owner=focus?high:low;
-        const rgb=this.fills[owner],j=i*4;
+        const rgb=this.fills[owner&&me.individual?(owner===me.id+1?1:2):owner],j=i*4;
         const hill=owner?0:focus?28+Math.round(height*8):this.relief[i];
         data[j]=rgb[0]+hill;data[j+1]=rgb[1]+hill;data[j+2]=rgb[2]+hill;data[j+3]=255;
       }
@@ -75,7 +174,7 @@ export class Hud {
     }
     const g=this.ctx, w=this.map.width,h=this.map.height;
     g.save();g.translate(w/2,h/2);
-    if(this.id>=2)g.rotate(Math.PI);
+    if(this.second)g.rotate(Math.PI);
     g.drawImage(this.floor,-w/2,-h/2,w,h);
     g.scale(w/WIDTH,h/LENGTH);
     g.lineWidth=.13;
@@ -93,14 +192,15 @@ export class Hud {
       g.fillStyle='#ffcf3b';g.strokeStyle='#2a2320';g.lineWidth=.25;
       g.beginPath();g.arc(pad.x,pad.z,.89,0,Math.PI*2);g.fill();g.stroke();
     }
+    if(!match.finished)mapGoals(g,match,this.second);
     if(!match.finished)for(const p of match.players) {
-      if(p.dead>0||(p.diving&&p.team!==me.team))continue;
+      if(p.dead>0||(p.diving&&p.colorId!==me.colorId))continue;
       g.save();g.translate(p.x,p.z);g.rotate(p.yaw);
       g.beginPath();
       if(p.id===this.id) {
         g.moveTo(0,-2.2);g.lineTo(1.53,1.39);g.lineTo(0,.87);g.lineTo(-1.53,1.39);g.closePath();
-      } else g.arc(0,0,1.04,0,Math.PI*2);
-      g.fillStyle=p.id===this.id?'#fffbe7':PALETTE[p.team];g.fill();
+      } else g.arc(0,0,this.size>2?.79:1.04,0,Math.PI*2);
+      g.fillStyle=p.id===this.id?'#fffbe7':PALETTE[viewTeam(p,this.id)];g.fill();
       g.strokeStyle='#142d4a';g.lineWidth=.47;g.stroke();
       g.restore();
     }
@@ -110,25 +210,32 @@ export class Hud {
   draw(match, now) {
     const me=match.players[this.id];
     const seconds=match.remaining;
+    this.streaks(me,now);
+    for(const p of match.players){
+      const el=this.pips[p.id];
+      el.classList.toggle('out',p.dead>0);
+      el.classList.toggle('powered',p.rush>0&&p.dead<=0);
+    }
+    while(this.feed.length&&this.feed[0].until<=now)this.feed.shift().entry.remove();
+    $('combo').hidden=now>=this.comboUntil||me.dead>0;
     if(seconds!==this.lastSec) {
       this.lastSec=seconds;
       $('clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
       $('clock').classList.toggle('last',seconds<=10);
-      if(seconds===30){
-        this.notify('ラスト30秒！',now,1450);
+      if(seconds<=30&&!this.finishUntil&&seconds>0){
+        this.finishUntil=now+1580;
+        $('game').classList.add('final-push');
+        $('finish-call').hidden=false;
+        sound.play('final');
         if(!this.still.matches)$('clock').animate([{scale:'1.24',color:'#ffe36a'},{scale:'1'}],{duration:590});
       }
       if(seconds>0&&seconds<=5)sound.play('tick');
     }
+    if(now>=this.finishUntil)$('finish-call').hidden=true;
     this.drawMap(match,now);
-    for(const team of [0,1]) {
-      const prefix=team?'peach':'mint';
-      const percent=match.paint.percent(team).toFixed(1)+'%';
-      if($(prefix+'-score').textContent!==percent) {
-        $(prefix+'-score').textContent=percent;
-        $(prefix+'-line').style.width=percent;
-      }
-    }
+    scoreHud(match,me);
+    $('game').classList.toggle('zoomed',!!this.scoped);
+    $('viewfinder').hidden=!this.scoped;
     $('hp').style.transform='scaleX('+clamp(me.hp/100,0,1)+')';
     $('ink').style.transform='scaleX('+clamp(me.ink/100,0,1)+')';
     $('hit-edge').style.opacity=String(Math.min(1,me.hurt*.93));
@@ -140,12 +247,12 @@ export class Hud {
       danger.style.transform='translate(-50%,-50%) rotate('+direction+'rad)';
       danger.style.opacity=String(Math.min(1,(this.hurtUntil-now)*.003));
     }
-    $('bomb-ready').textContent=me.cooldown>0?Math.ceil(me.cooldown)+'s':'ボム';
+    $('bomb-ready').textContent=match.rule.sniper?(this.scoped?'解除':'ズーム'):me.cooldown>0?Math.ceil(me.cooldown)+'s':'ボム';
     $('bomb').style.setProperty('--ready',(1-me.cooldown/BOMB_RELOAD)*360+'deg');
     $('bomb').classList.toggle('reloading',me.cooldown>0);
     const charged=me.charge>=100,active=me.rush>0;
     if(charged&&!this.charged&&me.dead<=0){
-      this.notify(this.touch?'雷マークでソーダラッシュ！':this.pad?'Y でソーダラッシュ！':'E でソーダラッシュ！',now,1790);
+      this.notify(this.touch?'雷マークでソーダラッシュ！':this.nintendo?'X でソーダラッシュ！':this.pad?'Y でソーダラッシュ！':'E でソーダラッシュ！',now,1790);
       sound.play('refill');
     }
     this.charged=charged;
@@ -155,7 +262,7 @@ export class Hud {
     $('rush-ready').textContent=active?Math.ceil(me.rush)+'s':charged?'MAX':Math.floor(me.charge)+'%';
     $('ink-amount').textContent=active?'∞':Math.round(me.ink)+'%';
     $('reticle').hidden=me.diving||me.dead>0||match.time<0;
-    $('reticle').classList.toggle('empty',me.ink<GUNS[me.gun].cost);
+    $('reticle').classList.toggle('empty',match.rule.sniper?me.reload>0:match.rule.bombs?me.cooldown>0:me.ink<GUNS[me.gun].cost);
     $('reticle').classList.toggle('tagged',now<this.hitUntil);
     $('reticle').classList.toggle('wide',me.gun===1);
     $('reticle').classList.toggle('jet',me.gun===2);
@@ -170,7 +277,9 @@ export class Hud {
       text='GO!';
       if(this.lastCount!==0) {
         sound.play('go');this.lastCount=0;
-        this.notify(stage===2?'星で空中デッキへ！ 潜ると通過できます':stage===1?'左右の坂から橋へ！ 隣の橋にはジャンプで移動':this.pad?'右スティックで狙い、RT 長押しで連射':this.instructions,now,3000);
+        if(match.rule.sniper)this.notify(this.touch?'ズームで拡大　照準ボタンで一撃':this.nintendo?'R で拡大　ZR で一撃':this.pad?'RB で拡大　RT で一撃':'右クリック長押し / Q で拡大　左クリックで一撃',now,3600);
+        else if(match.mode)this.notify(match.rule.detail,now,3700);
+        else this.notify(stage===2?'星で空中デッキへ！ 潜ると通過できます':stage===1?'左右の坂から橋へ！ 隣の橋にはジャンプで移動':this.nintendo?'ジャイロか右スティックで狙い、ZR で連射':this.pad?'右スティックで狙い、RT 長押しで連射':this.instructions,now,3000);
       }
     } else if(me.dead>0)text='復活まで '+Math.ceil(me.dead);
     $('shout').hidden=!text;
@@ -183,9 +292,9 @@ export class Hud {
           {duration:275,easing:'ease-out'});
       }
     }
-    if(me.ink<Math.max(6,GUNS[me.gun].cost) && me.dead<=0 && !me.diving) {
-      this.notify(this.touch?'自分の色でしずくボタンを長押し':this.pad?'自分の色で LT を長押ししてインク補充':'自分の色で Shift を長押ししてインク補充',now,450);
+    if(!match.rule.sniper&&!match.rule.bombs&&me.ink<Math.max(6,GUNS[me.gun].cost) && me.dead<=0 && !me.diving) {
+      this.notify(this.touch?'自分の色でしずくボタンを長押し':this.nintendo?'自分の色で ZL を長押ししてインク補充':this.pad?'自分の色で LT を長押ししてインク補充':'自分の色で Shift を長押ししてインク補充',now,450);
     }
-    if(now>=this.tipUntil || me.dead>0)$('toast').hidden=true;
+    if(now>=this.tipUntil || me.dead>0 || now<this.finishUntil)$('toast').hidden=true;
   }
 }

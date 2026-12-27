@@ -10,9 +10,9 @@ export function protectControls(doc) {
     }
   }
 
-  // Only the pause button relies on the browser's synthetic click after a tap.
+  // Menu, voice and gyro reset rely on the browser's synthetic click after a tap.
   game.addEventListener('touchstart',event=>{
-    if(event.cancelable&&!event.target.closest('#menu'))event.preventDefault();
+    if(event.cancelable&&!event.target.closest('#menu')&&!event.target.closest('#voice-hud,#gyro-center'))event.preventDefault();
   },{passive:false,capture:true});
 
   // Some engines start a selection without a cancelable selectstart event.

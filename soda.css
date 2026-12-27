@@ -183,9 +183,9 @@ button:not(:disabled):active, button.chunky:not(:disabled):active {
 .prefs strong,.prefs small { display:block; }
 .stages button { padding:0 0 6px; font-size:clamp(10px,3.06vw,14px); }
 .prefs .vista { display:block; margin-bottom:4px; width:100%; height:clamp(46px,9vh,83px); background:linear-gradient(#79deff,#e2faff 48%,#43cdd3); }
-.prefs .v0 { background:center / cover url(./assets/court-0.webp?v=lift1),#7ddbef; }
-.prefs .v1 { background:center / cover url(./assets/court-1.webp?v=lift1),#ffaf89; }
-.prefs .v2 { background:center / cover url(./assets/court-2.webp?v=lift1),#404197; }
+.prefs .v0 { background:center / cover url(./assets/court-0.webp?v=aster1),#7ddbef; }
+.prefs .v1 { background:center / cover url(./assets/court-1.webp?v=aster1),#ffaf89; }
+.prefs .v2 { background:center / cover url(./assets/court-2.webp?v=aster1),#404197; }
 .prefs.guns button { padding:9px 6px 10px; font-size:clamp(10px,2.92vw,14px); }
 .guns .icon { width:27px; height:27px; color:#097888; margin-bottom:1px; }
 .prefs small { font-size:clamp(10px,2.7vw,12px); color:#34526b; font-weight:750; line-height:1.3; margin-top:4px; }
@@ -426,8 +426,8 @@ dialog[data-view=wardrobe]::backdrop {
 }
 .outfits button[aria-pressed=true] { background:#b8f7ee; border-color:#04766d; box-shadow:0 2px 5px #19484818; }
 .outfits.peach button[aria-pressed=true] { background:#ffd6d6; border-color:#ba435e; }
-.outfits.peach .mini { background-image:url(./assets/wardrobe-peach.webp?v=quay1); }
-.mini { display:block; background:url(./assets/wardrobe.webp?v=quay1) no-repeat; background-size:600% 100%;
+.outfits.peach .mini { background-image:url(./assets/wardrobe-peach.webp?v=aster1); }
+.mini { display:block; background:url(./assets/wardrobe.webp?v=aster1) no-repeat; background-size:600% 100%;
   width:min(94%,14vh); aspect-ratio:240/204; pointer-events:none; }
 .try-actions { display:flex; gap:12px; align-items:center; }
 .try-actions .pill { white-space:nowrap; min-width:32%; min-height:52px; }
@@ -596,4 +596,109 @@ dialog[data-view=results]::backdrop {
   [data-view=results] .lines { gap:2px; }
   [data-view=results] .stats .score-player { padding-block:2px; }
   [data-view=results] #panel .actions button { margin-block:3px; }
+}
+
+/* One selection is shared by the practice match and the next room you create. */
+.team-sizes {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:3px;
+  background:#cddbe0; padding:4px; border-radius:10px;
+}
+.team-sizes button {
+  color:#325367; background:transparent; border-radius:7px; font:900 17px/1.2 Nunito,sans-serif;
+  padding:8px 1px; letter-spacing:.02em; white-space:nowrap;
+}
+.team-sizes button[aria-pressed=true] { background:#102a38; color:#5ff5de; box-shadow:0 2px 4px #163d5336; }
+.team-sizes small { display:block; font-size:11px; font-weight:750; letter-spacing:.02em; margin-top:3px; }
+.team-sizes button[aria-pressed=true] small { color:#fff; }
+[data-view=custom] .team-sizes { margin:15px 0 0; }
+[data-view=online] .team-sizes { margin-bottom:10px; }
+[data-view=online] #panel p { font-size:14px; }
+[data-view=online] #error:empty { display:none; }
+.format { color:#087b78; font:1000 .72em/1 Nunito,sans-serif; white-space:nowrap; margin-left:.35em; }
+.roster.large { gap:8px; }
+.roster.large div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.roster [data-seat] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.roster.large b { grid-column:1/-1; }
+.roster.large span { padding:6px 0; font-size:clamp(11px,2.75vw,14px); white-space:nowrap; }
+.roster.large span:nth-of-type(2) { border-top:0; }
+.roster.large span:nth-of-type(even) { border-left:1px solid #153e561f; }
+.roster.large .you:before { margin-right:.1em; }
+.roster.large .cpu { color:#577383; font-weight:600; }
+@media(max-height:749px) and (orientation:landscape) {
+  [data-view=custom] #panel #modal-title { grid-area:1/1; align-self:center; }
+  [data-view=custom] .team-sizes { grid-area:1/2; margin:0 40px 0 -22%; padding:3px; }
+  [data-view=custom] .team-sizes button { padding:4px 0; font-size:14px; }
+}
+@media(max-height:680px) {
+  .roster.large span { font-size:12px; padding:3px 0; }
+}
+@media(max-width:370px),(max-height:475px) {
+  .roster.large span { font-size:10.5px; }
+  .roster.large { gap:4px; }
+  .team-sizes button { font-size:14px; padding:5px 0; }
+}
+@media(max-height:510px) and (orientation:landscape) {
+  dialog[data-view=online] { width:min(650px,95vw); }
+  [data-view=online] #panel {
+    padding:18px 23px; display:grid; grid-template-columns:1fr 1fr; column-gap:26px;
+  }
+  [data-view=online] #modal-title { grid-column:1/-1; font-size:20px; }
+  [data-view=online] #panel p:first-of-type { grid-column:1/-1; margin:9px 0; font-size:13px; }
+  [data-view=online] .line { display:none; }
+  [data-view=online] #entry { grid-area:3/2/5; align-self:center; }
+  [data-view=online] .team-sizes { grid-area:3/1; margin:0; }
+  [data-view=online] #create { grid-area:4/1; margin:8px 0 0; }
+  [data-view=online] .enter input { padding:4px; font-size:16px; }
+  [data-view=online] .enter .pill { padding:6px 11px; min-height:38px; font-size:13px; }
+  [data-view=online] #error { grid-column:1/-1; margin:5px 0 0; }
+}
+@media(max-height:360px) and (orientation:landscape) {
+  #panel:has(.roster.large) .roster.large { margin-top:5px; }
+  .roster.large b,.roster.large span { padding:1px 0; }
+  [data-view=custom] .team-sizes button { font-size:12px; padding:3px 0; }
+}
+
+/* Two aligned score tables. Small screens can flip between scores and paint. */
+[data-view=results] .squads {
+  grid-template-columns:20% repeat(2,minmax(0,1fr)); gap:8px;
+}
+.squads .lines { gap:3px; }
+[data-view=results] .squads .score-player {
+  grid-template-columns:1.25fr 1fr .43fr; font-size:13px; padding:5px 7px; white-space:nowrap;
+}
+[data-view=results] .squads .score-head { font-size:12px; padding-block:0; }
+.squads .score-player b { gap:3px; }
+.squads .score-player b::before { height:.85em; width:4px; }
+.squads .score-player strong { font-variant-numeric:tabular-nums; }
+.squads .score-player small { font-size:.8em; }
+#switch-map { display:none; }
+@media(min-width:1060px) and (orientation:landscape) {
+  dialog[data-view=results]:has(.squads) { width:min(630px,52vw); margin-right:4vw; }
+}
+@media(max-width:1059px),(max-height:600px) {
+  [data-view=results] .squads { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .squads #result-map { display:none; }
+  .squads.map-mode { grid-template-columns:1fr; }
+  .squads.map-mode .lines { display:none; }
+  .squads.map-mode #result-map { display:block; margin:auto; width:clamp(88px,23dvh,164px); }
+  .squads+.best-line { display:flex; gap:6px; justify-content:center; align-items:center; margin:10px auto 0; }
+  [data-view=results] .squads+.best-line .best { margin:0; font-size:12px; padding:5px 6px; }
+  #switch-map {
+    display:block; color:#174160; font-size:12px; font-weight:850;
+    background:#d5e2e7; border:1px solid #b1c6ce; border-radius:6px; padding:5px 7px; white-space:nowrap;
+  }
+}
+@media(max-width:420px),(max-width:830px) and (orientation:landscape),(max-height:575px) {
+  [data-view=results] .squads .score-player { font-size:11px; padding:4px; }
+  [data-view=results] .squads .score-head { font-size:10px; padding-block:0; }
+  .squads .lines { gap:2px; }
+}
+@media(max-height:450px),(max-width:350px) {
+  [data-view=results] .squads .score-player { font-size:10.5px; padding:2px 3px; }
+  .squads+.best-line { margin-top:5px; }
+  [data-view=results] .squads+.best-line .best,#switch-map { font-size:11px; padding:3px 5px; }
+}
+@media(max-height:365px) {
+  [data-view=results] .squads .score-player { padding-block:1px; line-height:1.32; }
+  [data-view=results] #panel:has(.squads) #result-info { margin:2px 0; }
 }

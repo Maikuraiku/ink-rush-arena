@@ -2,7 +2,7 @@ import { clamp } from './court.js';
 import { idle } from './match.js';
 
 const $=id=>document.getElementById(id);
-const validKeys = new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyF','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','Space','ShiftLeft','ShiftRight']);
+const validKeys = new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyR','KeyF','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','Space','ShiftLeft','ShiftRight']);
 // Relative mouse input can include the OS warping the cursor back to the
 // lock position. Treat the samples as deltas, never as a camera destination.
 // Keep real high-frequency motion additive and apply it on this frame only.
@@ -41,7 +41,7 @@ export class MouseLook {
 export class Controller {
   constructor(el, yaw, touch, pause) {
     this.el=el;
-    this.touch=touch;
+    this.preferTouch=this.touch=touch;
     this.sensitivity=1;
     this.pad=null;
     this.padActive=false;
@@ -62,6 +62,7 @@ export class Controller {
     el.classList.toggle('touch',touch);
     const on=(target,type,fn,options={})=>target.addEventListener(type,fn,{...options,signal:this.abort.signal});
 
+    on($('gyro-center'),'click',()=>{if(this.active)this.recenter=true;});
     on(window,'keydown',e=>{
       if(!this.active || e.altKey || e.ctrlKey || e.metaKey)return;
       if(e.code==='Escape'){e.preventDefault();if(!e.repeat)pause();return;}
@@ -71,6 +72,7 @@ export class Controller {
       this.keys.add(e.code);
       if(!e.repeat) {
         if(e.code==='Space')this.jump++;
+        if(e.code==='KeyR')this.recenter=true;
         if(e.code==='KeyQ')this.bomb++;
         if(e.code==='KeyE')this.rush=true;
       }
@@ -88,14 +90,25 @@ export class Controller {
     });
     on(document,'mousemove',e=>{
       if(!this.active||!this.locked||document.pointerLockElement!==el||document.hidden||!document.hasFocus())return;
-      this.mouse.add(e.movementX,e.movementY,.00275*this.sensitivity,e.timeStamp);
+      this.mouse.add(e.movementX,e.movementY,.00275*this.sensitivity*(this.scoped?.36:1),e.timeStamp);
     });
-    const stopMouse=e=>{if(e.button===0&&e.pointerType!=='touch')this.mouseShoot=false;};
+    // Pointer events only report the first pressed mouse button. Mouse
+    // events also cover left-button fire while holding right-button zoom.
+    on(document,'mousedown',e=>{
+      if(!this.sniper||!this.active||!el.contains(e.target)||e.target.closest('button'))return;
+      if(e.button===2)this.scopeHeld=true;
+      if(e.button===0)this.mouseShoot=this.tapShoot=true;
+    });
+    const stopMouse=e=>{
+      if(e.button===0&&e.pointerType!=='touch')this.mouseShoot=false;
+      if(e.button===2)this.scopeHeld=false;
+    };
     on(document,'mouseup',stopMouse);
     on(document,'pointerup',stopMouse);
 
     on(el,'pointerdown',e=>{
-      if(!this.active || e.target.closest('#menu'))return;
+      if(!this.active || e.target.closest('#menu,#voice-hud,#talk,#gyro-center'))return;
+      this.preferTouch=e.pointerType==='touch'||e.pointerType==='pen';
       this.padMode(false);
       e.preventDefault();
       if(e.pointerType!=='touch' && e.pointerType!=='pen') {
@@ -103,6 +116,7 @@ export class Controller {
         if(e.target.closest('#bomb')) { this.bomb++;return; }
         if(e.target.closest('#rush')) { this.rush=true;return; }
         if(e.button!==0 && e.button!==2)return;
+        if(e.button===2&&this.sniper)this.scopeHeld=true;
         if(e.button===0) this.mouseShoot=this.tapShoot=true;
         if(!this.locked&&document.pointerLockElement!==el){
           this.drag.set(e.pointerId,{kind:'look',mouse:true,x:e.clientX,y:e.clientY});
@@ -141,7 +155,7 @@ export class Controller {
       if(point.kind==='stick'){this.moveThumb(point,e);return;}
       if(point.kind==='look' || point.kind==='fire') {
         const dx=e.clientX-point.x,dy=e.clientY-point.y;
-        if(point.mouse)this.mouse.add(dx,dy,.006*this.sensitivity,e.timeStamp);
+        if(point.mouse)this.mouse.add(dx,dy,.006*this.sensitivity*(this.scoped?.36:1),e.timeStamp);
         else this.turn(dx,dy,clamp(3.8/Math.min(el.clientWidth,el.clientHeight),.006,.0105));
         point.x=e.clientX;point.y=e.clientY;
       }
@@ -158,24 +172,35 @@ export class Controller {
     for(const name of ['pointerup','pointercancel','lostpointercapture'])on(el,name,release);
   }
   padMode(active) {
-    if(active===this.padActive)return;
-    this.padActive=active;
-    if(active&&this.touch){this.touch=false;this.el.classList.remove('touch');}
+    const nintendo=active&&Boolean(this.pad?.nintendo);
+    if(active===this.padActive&&nintendo===this.nintendo)return;
+    this.padActive=active;this.nintendo=nintendo;
+    if(active&&this.touch){
+      this.drag.clear();this.centerThumb();
+      this.dive=this.firing=this.tapShoot=false;
+    }
+    this.touch=!active&&this.preferTouch;
+    this.el.classList.toggle('touch',this.touch);
     this.el.classList.toggle('pad',active);
-    $('bomb-key').textContent=active?'RB':'Q';
-    $('rush-key').textContent=active?'Y':'E';
+    $('pad-fire').textContent=nintendo?'ZR':'RT';
+    $('pad-dive').textContent=nintendo?'ZL':'LT';
+    $('pad-jump').textContent=nintendo?'B':'A';
+    $('pad-center').textContent=nintendo?'Y':'X';
+    $('bomb-key').textContent=active?(nintendo?'R':'RB'):'Q';
+    $('rush-key').textContent=active?(nintendo?'X':'Y'):'E';
   }
   setPad(pad) {
     this.pad=pad;
-    if(!pad){this.padMode(false);return;}
+    if(!pad||this.padActive&&!pad.active&&!!pad.nintendo!==this.nintendo){this.padMode(false);return;}
     if(!pad.active||!this.active)return;
     this.padMode(true);
     if(pad.jump)this.jump++;
     if(pad.bomb)this.bomb++;
+    if(pad.recenter)this.recenter=true;
     if(pad.rush)this.rush=true;
   }
   turn(x,y,sensitivity) {
-    sensitivity*=this.sensitivity;
+    sensitivity*=this.sensitivity*(this.scoped?.4:1);
     this.yaw+=x*sensitivity;
     this.pitch=clamp(this.pitch-y*sensitivity*.80,-.83,.50);
   }
@@ -197,6 +222,8 @@ export class Controller {
     this.mouse.reset();
     this.keys.clear();this.drag.clear();this.centerThumb();
     this.jump=this.bomb=0;this.rush=false;
+    this.scopeHeld=this.scopeToggle=this.scoped=false;
+    this.recenter=false;
     this.mouseShoot=false;this.dive=false;this.firing=false;this.tapShoot=false;
   }
   async capture() {
@@ -224,6 +251,7 @@ export class Controller {
     if(!this.active)return;
     const pressed=key=>Number(this.keys.has(key));
     this.mouse.apply(this,dt);
+    dt*=this.scoped?.38:1;
     if(this.padActive&&this.pad) {
       const {yaw,pitch}=this.pad;
       this.yaw+=yaw*(1.48+Math.abs(yaw)*1.99)*dt*this.sensitivity;

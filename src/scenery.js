@@ -160,11 +160,11 @@ export function lighting(scene,lobby) {
     fill.groundColor.set([0xd3bda1,0xe09b78,0xb396b8][index]);
     fill.intensity=(scene.environment?.38:1.33)*(night?.61:1.);
     bounce.position.set(-3.9,4.4,6.9);
-    bounce.color.set([0xfff9f5,0xffe3ce,0xe2eaff][index]);
-    bounce.intensity=lobby?[.59,.64,.72][index]:[.19,.22,.35][index];
+    bounce.color.set([0xfff9f5,0xe6f0ff,0xe2eaff][index]);
+    bounce.intensity=lobby?[.69,1.33,.83][index]:[.19,.72,.49][index];
     rim.position.set(5.2,3.4,-6);
     rim.color.set(night?0x7dc8ff:0xcfdffc);
-    rim.intensity=night?1.26:.073;
+    rim.intensity=night?1.26:lobby?.50:day?.085:.26;
   };
   return sun;
 }

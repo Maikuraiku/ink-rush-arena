@@ -34,8 +34,9 @@ export class StandardPad {
     this.index=device.index;this.previous=mask;
     const [right,down]=stick(device.axes[0],device.axes[1]);
     const [yaw,pitch]=stick(device.axes[2],device.axes[3]);
-    return {active, right,forward:-down,yaw,pitch,shoot:held(device,7),dive:held(device,6),
-      jump:edge(mask,prev,0),back:edge(mask,prev,1),rush:edge(mask,prev,3),bomb:edge(mask,prev,5),
+    const nintendo=device.index===1001||/Nintendo|Joy-Con|Switch Pro|057e/i.test(device.id||'');
+    return {active,nintendo,right,forward:-down,yaw,pitch,shoot:held(device,7),dive:held(device,6),
+      jump:edge(mask,prev,0),back:edge(mask,prev,1),recenter:edge(mask,prev,2),rush:edge(mask,prev,3),bomb:edge(mask,prev,5),
       menu:edge(mask,prev,9),up:edge(mask,prev,12),down:edge(mask,prev,13),
       left:edge(mask,prev,14),next:edge(mask,prev,15)};
   }
@@ -61,7 +62,7 @@ export function navigatePad(pad,modal,dialog,dismiss) {
   }
   const byId=id=>document.getElementById(id);
   const nodes=dialog?Array.from(modal.querySelectorAll('#panel button,#panel input,#panel select')):
-    ['solo','friends','mint','peach','custom','dress','help','sound','full'].map(byId);
+    ['match','friends','solo','rules','mint','peach','custom','rank','dress','help','sound','full','gyro','gyro-more'].map(byId);
   const buttons=nodes.filter(el=>el&&!el.disabled&&!el.hidden&&el.getClientRects().length);
   if(!buttons.length)return;
   const current=buttons.indexOf(document.activeElement);

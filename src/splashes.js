@@ -66,7 +66,7 @@ function crownMaterial() {
   return m;
 }
 
-// Impact rings use one instanced draw for all four players. Splats on solid
+// Impact rings use one instanced draw for both teams. Splats on solid
 // surfaces are applied to the real meshes, including the curved lids.
 export class Splashes {
   constructor(scene) {
@@ -91,10 +91,13 @@ export class Splashes {
     const impact=impactPlane(x,y,z);
     if(!impact.box && y-impact.y>.58 && !bomb)return;
     const seed=Math.random();
-    const extent=bomb?1.47:.38+.14*seed;
+    const extent=bomb?1.86:.38+.14*seed;
     this.crowns.push({x,y:impact.y,z,n:impact.n,team,seed,
       time:0,scale:extent,duration:bomb?.435:.235});
-    if(this.crowns.length>36)this.crowns.shift();
+    if(this.crowns.length>36){
+      const old=this.crowns.findIndex(c=>c.scale<1);
+      this.crowns.splice(Math.max(old,0),1);
+    }
     if(impact.box||bomb) {
       if(this.wall.length===LIMIT)this.wall.shift();
       this.wall.push({x,y,z,team,radius:bomb?1.88:.505+.169*seed,age:0});
