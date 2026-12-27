@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.js';
 import { addCoast, lighting, Toys } from './scenery.js';
 import { Mochi, loadMochi } from './toy.js';
 import { clamp } from './court.js';
+import { podium } from './podium.js';
 import { Lens } from './lens.js';
 
 export class Display {
@@ -174,7 +175,7 @@ function pedestal() {
   contact.rotation.x=-Math.PI/2;
   contact.position.y=.004;
   base.add(contact);
-  return {base, tick(time,yaw,rise) {
+  return {base, contact, tick(time,yaw,rise) {
     plate.rotation.z=-time*.031;
     contact.rotation.set(-Math.PI/2,yaw,0,'YXZ');
     contact.material.uniforms.rise.value=rise;
@@ -265,9 +266,25 @@ export async function studio(display) {
   const transform=new T.Object3D();
   scene.add(bubbles);
   let yaw = -.34, target = -.34, action = -100, last = 0, dressing=false;
+  let awards=null, resultsPanel=null;
   function resize() {
     display.resize();
     const {w,h}=display.size;
+    if(!w||!h)return;
+    if(resultsPanel) {
+      // Compose the two winners in the area beside (or above) the scorecard.
+      const rect=resultsPanel.getBoundingClientRect();
+      const side=rect.left+rect.width*.5>w*.56;
+      const width=side?rect.left:w,height=side?h:rect.top;
+      const scale=Math.min(Math.max(1,width)/5.30,Math.max(1,height)/3.48);
+      const distance=h/(2*scale*Math.tan(Math.PI/10));
+      camera.position.set(0,1.14+distance*.155,distance);
+      camera.lookAt(0,1.16,0);
+      camera.setViewOffset(w,h,Math.round(.5*(w-width)),Math.round(.5*h-.51*height),w,h);
+      camera.updateProjectionMatrix();
+      updateCoast.refresh();
+      return;
+    }
     const portrait = matchMedia('(max-width:719px) and (orientation:portrait), (max-aspect-ratio:9/10)').matches;
     const wide = w / h;
     const normal = portrait ? clamp(.42 * wide / .48,.31,h<710?.378:.413) : clamp(wide * .53,.44,.628);
@@ -285,6 +302,19 @@ export async function studio(display) {
   resize();
   return {
     resize,
+    present(panel,players,stage) {
+      resultsPanel=panel;
+      if(panel) {
+        awards??=podium(scene,plinth.contact);
+        awards.setPlayers(players);
+      }
+      if(awards)awards.group.visible=!!panel;
+      plinth.base.scale.set(panel?1.48:1,1,panel?1.24:1);
+      plinth.contact.visible=actor.root.visible=!panel;
+      glitter.stars.scale.setScalar(panel?1.39:1);
+      this.setStage(stage);
+      resize();
+    },
     dressing(value) { dressing=value;target=-.34+Math.PI*2*Math.round(target/(2*Math.PI));resize(); },
     setHat(value) { if(value!==(actor.hat||0)){actor.setHat(value);action=last;resize();} },
     setGun(value) { if(value!==actor.gun){actor.setGun(value);action=last;} },
@@ -301,9 +331,12 @@ export async function studio(display) {
       updateCoast(time,display.renderer,camera,display.preset===2);
       yaw += (target-yaw)*(1-Math.exp(-dt*11));
       const hop = clamp((time-action)*1.9, 0,1);
-      actor.root.rotation.y = yaw + Math.sin(time*.88)*.065;
-      actor.bounce = Math.sin(hop*Math.PI)*(dressing?.078:actor.hat?.12:.22);
-      actor.animate(time, {idle:true});
+      if(resultsPanel)awards.pose(time);
+      else {
+        actor.root.rotation.y = yaw + Math.sin(time*.88)*.065;
+        actor.bounce = Math.sin(hop*Math.PI)*(dressing?.078:actor.hat?.12:.22);
+        actor.animate(time, {idle:true});
+      }
       plinth.tick(time,actor.root.rotation.y,actor.bounce);
       glitter.update(time,hop);
       for (let i=0;i<bubbles.count;i++) {
@@ -311,7 +344,7 @@ export async function studio(display) {
         const x=side*(1.24+(i%5)*.33)+.11*Math.sin(time*.72+i);
         const y=(time*(.13+i%3*.025)+i*1.612)%5.6-1.45;
         const radius=.052+(i*13%7)*.028;
-        transform.position.set(x,y,-.54-(i%4)*.39);
+        transform.position.set(resultsPanel?x*1.42:x,y,-.54-(i%4)*.39);
         transform.scale.setScalar(radius);
         transform.updateMatrix();
         bubbles.setMatrixAt(i,transform.matrix);
