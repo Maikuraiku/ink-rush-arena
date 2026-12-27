@@ -8,7 +8,7 @@ function mixer(){
   const wire={connect(target){return target;},disconnect(){}};
   const context={
     currentTime:4,state:'running',
-    createBufferSource(){return {...wire,context:this,start:(now,t)=>starts.push([now,t]),stop:now=>stops.push(now)};},
+    createBufferSource(){return {...wire,context:this,playbackRate:param(),start:(now,t)=>starts.push([now,t]),stop:now=>stops.push(now)};},
     createGain(){return {...wire,gain:param()};},
     createBiquadFilter(){return {...wire,Q:param(),frequency:param()};},
   };
@@ -55,4 +55,19 @@ test('BGM volume, dive filter and online menu ducking preserve a single voice',(
   music.volume=0;update(0);assert(!music.voice);
   music.volume=.6;update(0);assert(music.voice);
   context.state='suspended';update(.1);assert(!music.voice);
+});
+
+test('network stalls keep one continuous track and never replay the final chord',()=>{
+  const {music,context,starts,stops,update}=mixer();
+  update(.02);
+  for(let t=1;t<90;t++){
+    context.currentTime=4+t+(t%7===0?.63:0);
+    update(t+(t%5===0?-.44:0));
+    assert(music.voice.rate>=.99&&music.voice.rate<=1.01);
+  }
+  assert.equal(starts.length,1);
+  assert.equal(stops.length,0);
+  music.voice.source.onended();
+  update(89.5);assert.equal(starts.length,1);
+  music.stop();update(-2);update(.02);assert.equal(starts.length,2);
 });

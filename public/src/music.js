@@ -25,6 +25,7 @@ export class BattleMusic {
   }
 
   stop() {
+    this.ended=false;
     const v=this.voice;
     if(!v)return;
     this.voice=null;
@@ -38,8 +39,10 @@ export class BattleMusic {
       this.stop();return;
     }
     const now=context.currentTime;
-    // Ignore ordinary network jitter. Correct long stalls and suspended tabs.
-    if(this.voice&&Math.abs(now-this.voice.zero-clock)>.38)this.stop();
+    // Keep the phrase continuous through dropped video frames or irregular
+    // host packets. Only an actual clock seek should create a new voice.
+    if(this.ended)return;
+    if(this.voice&&Math.abs(clock-this.voice.clock)>8&&Math.abs(now-this.voice.zero-clock)>4)this.stop();
     if(!this.voice){
       const source=context.createBufferSource();
       const gain=context.createGain(),filter=context.createBiquadFilter();
@@ -51,12 +54,26 @@ export class BattleMusic {
       source.connect(filter).connect(gain).connect(bus);
       source.onended=()=>{
         source.disconnect();filter.disconnect();gain.disconnect();
-        if(this.voice?.source===source)this.voice=null;
+        if(this.voice?.source===source){this.voice=null;this.ended=true;}
       };
       source.start(now,clock);
-      this.voice={source,gain,filter,zero:now-clock};
+      this.voice={source,gain,filter,zero:now-clock,clock,position:clock,last:now,rate:1,check:now+.6};
     }
     const v=this.voice;
+    v.clock=clock;
+    v.position+=(now-v.last)*v.rate;
+    v.last=now;
+    // Ease a sustained drift back into sync at most 1% faster or slower.
+    // Brief stalls never repeat a beat or cut off a guitar phrase.
+    if(now>=v.check){
+      const offset=clock-v.position;
+      v.check=now+.6;
+      const rate=1+(Math.abs(offset)<.18?0:Math.max(-.01,Math.min(.01,offset*.012)));
+      if(Math.abs(rate-v.rate)>.0002){
+        v.source.playbackRate.setTargetAtTime(rate,now,.4);
+        v.rate=rate;
+      }
+    }
     // Roll off the treble underwater and leave headroom for the hit sounds.
     const hz=diving?1100:19500;
     const target=this.volume*.24*(diving?.85:1)*(menu?.38:1);
