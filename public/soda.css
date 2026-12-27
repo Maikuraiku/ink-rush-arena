@@ -18,7 +18,14 @@
 }
 * { box-sizing: border-box; }
 body, html { width: 100%; height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
-body { -webkit-tap-highlight-color: transparent; user-select: none; }
+body { -webkit-tap-highlight-color: transparent; -webkit-user-select:none; user-select:none; }
+/* Apply directly to nested labels, including Safari's long-press callout. */
+#world, #home, #home *, #loading, #loading *, #game, #game *, button, button * {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 button, input { font: inherit; color: inherit; }
 button {
   cursor: pointer;
@@ -200,14 +207,15 @@ dialog::backdrop { background: #062c4fa1; backdrop-filter: blur(5px); }
 .enter input {
   width: 100%; min-width: 0; font-weight: 950; font-size: 21px; letter-spacing: .10em;
   background: #fff; border: 2.5px solid #a8c5ca; border-radius: 15px; padding: 8px 13px;
-  text-transform: uppercase; user-select: text;
+  text-transform: uppercase;
 }
+.enter input, #panel textarea, #copy-info.manual-copy { -webkit-user-select:text; user-select:text; }
 .enter .pill { flex: none; background: #c4f5ee; box-shadow: 0 3px var(--navy); }
 .code-line {
   display: flex; align-items:center; justify-content:space-between; gap:8px; margin-top:18px;
   padding:10px 15px; border: 2px dashed #77b8b7; background: #dcf6ee; border-radius:16px;
 }
-#room-code { font-size: clamp(20px,5vw,33px); font-weight:1000; letter-spacing:.10em; user-select:all; }
+#room-code { font-size: clamp(20px,5vw,33px); font-weight:1000; letter-spacing:.10em; -webkit-user-select:all; user-select:all; }
 .code-line small { font-size:clamp(11px,3vw,14px); font-weight:900; white-space:nowrap; }
 .roster { display:grid; grid-template-columns: repeat(2,1fr); gap:12px; margin:15px 0; }
 .roster div { border:2px solid var(--navy); border-radius:17px; overflow:hidden; text-align:center; background:#edfffb; }
