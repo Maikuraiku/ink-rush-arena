@@ -9,6 +9,11 @@ import { Lens } from './lens.js';
 export class Display {
   constructor(canvas) {
     this.canvas = canvas;
+    // Some WebKit compositors detach a presented WebGL surface after a
+    // backing-store resize. Allocate once and crop to a changing viewport.
+    // Let the camera use the visible screen's aspect ratio in either orientation.
+    this.stableSurface=navigator.vendor==='Apple Computer, Inc.'||/AppleWebKit/.test(navigator.userAgent)&&!/Chrome\/|Chromium\/|Edg\//.test(navigator.userAgent);
+    this.side=0;
     this.renderer = new T.WebGLRenderer({canvas, alpha:false, antialias:true, powerPreference:'high-performance'});
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     // On the direct (mobile) path apply a highlight shoulder in the
@@ -43,16 +48,34 @@ export class Display {
     this.resize();
   }
   resize() {
-    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const frame=this.stableSurface?this.canvas.parentElement:this.canvas;
+    const w=frame.clientWidth,h=frame.clientHeight;
     if(!w||!h)return;
     const high=this.preset===1, lite=this.preset===2;
     const limit=high?3200000:lite?1120000:2280000;
     const pixels=high?Math.max(devicePixelRatio,1.2):devicePixelRatio;
-    const dpr = Math.max(.55,Math.min(pixels,lite?1:high?2:1.65,Math.sqrt(limit/(w*h)))*this.quality);
+    let dpr = Math.max(.55,Math.min(pixels,lite?1:high?2:1.65,Math.sqrt(limit/(w*h)))*this.quality);
+    if(this.stableSurface) {
+      if(!this.side) {
+        this.side=Math.min(1856,Math.ceil(Math.max(w,h)*Math.min(1.65,Math.max(1.2,devicePixelRatio))));
+        this.renderer.setSize(this.side,this.side,false);
+      }
+      dpr=Math.min(dpr,this.side/Math.max(w,h));
+    }
     if (w === this.size.w && h === this.size.h && this.size.dpr === dpr) return;
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(w, h, false);
-    this.size = {w,h,dpr};
+    const pw=Math.max(1,Math.floor(w*dpr)),ph=Math.max(1,Math.floor(h*dpr));
+    if(this.stableSurface) {
+      this.renderer.setViewport(0,0,pw,ph);
+      this.renderer.setScissor(0,0,pw,ph);
+      this.renderer.setScissorTest(true);
+      // WebGL's origin is bottom left. Position that corner at the bottom
+      // left of the display and let the page clip unused pixels above/right.
+      Object.assign(this.canvas.style,{top:'auto',right:'auto',width:w*this.side/pw+'px',height:h*this.side/ph+'px'});
+    }else{
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setSize(w,h,false);
+    }
+    this.size = {w,h,dpr,pw,ph};
   }
   sample(dt) {
     if (dt > .35 || dt <= 0) return;
@@ -85,7 +108,7 @@ export class Display {
     const effects=this.preset===1 || (!this.preset && !this.touch && (scene.userData.lobby || !this.autoLite));
     if(effects) {
       this.lens??=new Lens(this.renderer);
-      this.lens.draw(scene,camera);
+      this.lens.draw(scene,camera,this.size.pw,this.size.ph);
     } else {
       this.renderer.render(scene,camera);
     }

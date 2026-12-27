@@ -191,7 +191,7 @@ export function start({display, room, gyro, team, onPause, onResult, touch, opti
       }
       if(now-lastHud>=46 || match.finished) {hud.draw(match,now);lastHud=now;}
       display.sample(raw);
-      if(display.canvas.width!==Math.floor(display.size.w*display.size.dpr))pier.resize();
+      if(!display.stableSurface&&display.canvas.width!==display.size.pw)pier.resize();
       pier.draw(match,control,now,Math.min(dt,.15));
     }
     if(visible&&!match.finished)sound.updateMusic(match.time,me.diving,paused);

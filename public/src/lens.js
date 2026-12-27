@@ -201,9 +201,8 @@ export class Lens {
     this.blurred.setSize(x,y);
     this.final.uniforms.pixel.value.set(1/w,1/h);
   }
-  draw(scene,camera) {
+  draw(scene,camera,w=this.renderer.domElement.width,h=this.renderer.domElement.height) {
     const r=this.renderer;
-    const {width:w,height:h}=r.domElement;
     if(this.frame.width!==w||this.frame.height!==h)this.resize(w,h);
     const previous=r.getRenderTarget();
     const u=this.final.uniforms;

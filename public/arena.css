@@ -4,6 +4,7 @@
   --top: max(18px, env(safe-area-inset-top));
   --feet: max(22px, env(safe-area-inset-bottom));
   --alt: #193950;
+  --map-width: clamp(82px,8.2vw,120px);
 }
 #game>* { position: absolute; }
 /* Route holds and drags through the HUD to the play surface or its buttons. */
@@ -33,7 +34,7 @@
 #mint-line { background: var(--aqua); }
 #peach-line { background: #ff7694; }
 #map-box {
-  left: var(--edge); top: var(--top); border-radius: 16px; width: clamp(82px,8.2vw,120px); overflow: hidden;
+  left: var(--edge); top: var(--top); border-radius: 16px; width: var(--map-width); overflow: hidden;
   padding: 4px; background: var(--navy); box-shadow: 0 4px #102d4f57; opacity: .95;
 }
 #map { display: block; width: 100%; border-radius: 12px; }
@@ -135,8 +136,8 @@ kbd { color: var(--navy); padding: 1px 5px; background: var(--paper); font-famil
 @media(max-width:1150px){.key-strip { left: 55%; font-size:12px; gap: 9px; }}
 @media(max-width:920px){.key-strip { display: none; }}
 @media(max-width:690px), (max-height:520px) {
-  #game { --top:max(10px,env(safe-area-inset-top)); --edge:max(10px,env(safe-area-inset-left)); --feet:max(14px,env(safe-area-inset-bottom)); }
-  #map-box { width: 58px; padding: 3px; border-radius: 10px; }
+  #game { --map-width:58px; --top:max(10px,env(safe-area-inset-top)); --edge:max(10px,env(safe-area-inset-left)); --feet:max(14px,env(safe-area-inset-bottom)); }
+  #map-box { padding: 3px; border-radius: 10px; }
   #map { border-radius: 7px; }
   #menu { width: 39px; height: 39px; min-height: 39px; border-width: 2px; }
   .clock-wrap { width: min(58vw,247px); border-radius: 20px; }
