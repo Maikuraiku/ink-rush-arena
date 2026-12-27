@@ -1,5 +1,6 @@
 import { WIDTH, LENGTH, ROUND_TIME, clamp, angleDiff } from './court.js';
 import { move, idle } from './match.js';
+import { fly } from './flight.js';
 
 const fields = ['x','y','z','yaw','pitch','vy','speed','step','ink','hp','shield','hurt','dead','cooldown','points','tags','deaths','respawnSerial','gun','charge','rush'];
 const shotFields = ['id','owner','team','x','y','z','vx','vy','vz','life','gun'];
@@ -10,7 +11,7 @@ const vector = (arr,n)=>valid(arr,n)&&arr.every(v=>Math.abs(v)<1000000);
 const makeObject = (row, keys) => Object.fromEntries(keys.map((key,i)=>[key,row[i]]));
 
 function packPlayers(match) {
-  return match.players.map(p=>[...values(p,fields),+p.diving,+p.grounded]);
+  return match.players.map(p=>[...values(p,fields),+p.onPad,+p.diving,+p.grounded]);
 }
 function packShots(match) {
   return match.shots.map(b=>[...values(b,shotFields),+b.bomb]);
@@ -25,9 +26,9 @@ function parseInput(packet) {
 
 function parseFrame(data) {
   if (!Number.isSafeInteger(data.seq) || !Number.isFinite(data.time) ||
-      !Array.isArray(data.p) || data.p.length!==4 || !data.p.every(row=>vector(row,fields.length+2)) ||
+      !Array.isArray(data.p) || data.p.length!==4 || !data.p.every(row=>vector(row,fields.length+3)) ||
       !Array.isArray(data.b) || data.b.length>85 || !data.b.every(row=>vector(row,shotFields.length+1)))return null;
-  const players=data.p.map(row=>({...makeObject(row,fields),diving:!!row.at(-2),grounded:!!row.at(-1)}));
+  const players=data.p.map(row=>({...makeObject(row,fields),onPad:!!row.at(-3),diving:!!row.at(-2),grounded:!!row.at(-1)}));
   if (players.some(p=>Math.abs(p.x)>WIDTH/2+.5||Math.abs(p.z)>LENGTH/2+.5||p.y<-.1||p.y>8||![0,1,2].includes(p.gun)))return null;
   const shots=data.b.map(row=>({...makeObject(row,shotFields),bomb:!!row.at(-1)}))
     .filter(b=>Number.isInteger(b.owner)&&b.owner>=0&&b.owner<=3&&(b.team===0||b.team===1)&&[0,1,2].includes(b.gun));
@@ -125,7 +126,7 @@ export class Link {
     }
     if(Array.isArray(packet.fx)){
       for(const effect of packet.fx.slice(-80)) {
-        if(!Number.isSafeInteger(effect?.serial)||effect.serial<=this.lastEffect||!['fire','throw','pop','hit','spawn','splash','blast','rush'].includes(effect.type))continue;
+        if(!Number.isSafeInteger(effect?.serial)||effect.serial<=this.lastEffect||!['fire','throw','pop','hit','spawn','splash','blast','rush','spring'].includes(effect.type))continue;
         if(![effect.x,effect.y,effect.z].every(Number.isFinite)||![0,1].includes(effect.team)||![0,1,2,3].includes(effect.id))continue;
         this.lastEffect=effect.serial;
         this.match.events.push(effect);
@@ -154,8 +155,12 @@ export class Link {
         p.step+=p.speed*dt*2.47;
       }
     }
-    for(const b of this.match.shots) {
-      b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
+    // Match local flight arcs between snapshots without awarding paint or damage.
+    const shots=this.match.shots;
+    for(let i=shots.length-1;i>=0;i--){
+      const b=shots[i];
+      const keep=b.gun===2&&!b.bomb?(fly(b,dt/2)&&fly(b,dt/2)):fly(b,dt);
+      if(!keep)shots.splice(i,1);
     }
   }
 

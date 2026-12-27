@@ -30,6 +30,7 @@
   </div>
   <main id="home" hidden>
     <div class="toolbar">
+      <button class="pill dress" id="dress" data-icon="bow" aria-label="きせかえ">きせかえ</button>
       <button class="pill custom" id="custom" data-icon="adjust" aria-label="カスタム">カスタム</button>
       <button class="pill help" id="help" data-icon="help">あそびかた</button>
       <button class="pill square" id="sound" data-icon="sound" aria-label="効果音をオフ" aria-pressed="true"></button>
@@ -71,6 +72,9 @@
     </div>
     <div class="key-strip">
       <span><kbd>WASD</kbd> 移動</span><span><kbd>左クリック</kbd> 撃つ</span><span><kbd>Shift</kbd> 潜る</span><span><kbd>Space</kbd> ジャンプ</span>
+    </div>
+    <div class="key-strip pad-guide">
+      <span><kbd>L</kbd> 移動</span><span><kbd>R</kbd> 狙う</span><span><kbd>RT</kbd> 撃つ</span><span><kbd>LT</kbd> 潜る</span><span><kbd>A</kbd> ジャンプ</span>
     </div>
     <button id="bomb" class="ability" data-icon="bomb" aria-label="ソーダボム"><b id="bomb-key">Q</b><span id="bomb-ready">ボム</span></button>
     <button id="rush" class="ability" data-icon="bolt" aria-label="ソーダラッシュ"><b id="rush-key">E</b><span id="rush-ready">0%</span></button>

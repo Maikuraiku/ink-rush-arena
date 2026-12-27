@@ -3,14 +3,17 @@ import { Display, studio } from './studio.js';
 import { sound } from './effects.js';
 import { NAMES, PALETTE, COURTS, clamp } from './court.js';
 import { GUNS, DIFFICULTIES } from './gear.js';
+import { StandardPad,navigatePad } from './pad.js';
+import { HATS,hatId,hatList } from './wardrobe.js';
 import { openRoom, playerFor } from './room.js';
 
 const $ = id => document.getElementById(id);
 const modal = $('modal'), home = $('home'), panel = $('panel');
+const padReader=new StandardPad();
 let touch = matchMedia('(pointer: coarse)').matches;
 let display, showroom, gameplay, room;
-let settings={stage:0,difficulty:1,gun:0,sensitivity:1};
-let matchSettings={},loadout=[0,0,0,0];
+let settings={stage:0,difficulty:1,gun:0,hat:0,sensitivity:1};
+let matchSettings={},loadout=[0,0,0,0],outfits=[0,0,0,0];
 let team=0, hostTeam=0, dialog='', lastFrame=0, session=0, gameModule;
 let runtimeFailure=false;
 let previousHomeTime=0;
@@ -38,6 +41,7 @@ function syncSettings() {
   $('current-stage').textContent=COURTS[settings.stage];
   $('current-gun').textContent=GUNS[settings.gun].name;
   showroom.setGun(settings.gun);
+  showroom.setHat(settings.hat);
   showroom.setStage(settings.stage);
 }
 function sensitivityField(){
@@ -52,6 +56,25 @@ function bindSensitivity(){
     save('sensitivity',settings.sensitivity);
     gameplay?.sensitivity(settings.sensitivity);
   };
+}
+function dressUp(){
+  document.body.classList.add('dressing');
+  showroom.dressing(true);
+  const hats=HATS.map((item,i)=>'<button data-hat="'+i+'" aria-pressed="'+(i===settings.hat)+'">'+
+    '<span class="mini" style="background-position:'+i*20+'% 50%"></span>'+item.name+'</button>').join('');
+  show('wardrobe','モチのきせかえ',
+    '<div class="outfits'+(team?' peach':'')+'">'+hats+'</div><div class="try-actions">'+
+    '<button class="pill" id="spin">'+icon('turn')+'回す</button>'+
+    '<button class="chunky yellow" id="wear">決定</button></div>');
+  for(const el of panel.querySelectorAll('[data-hat]'))el.onclick=()=>{
+    settings.hat=hatId(Number(el.dataset.hat));
+    for(const button of el.parentElement.children)button.setAttribute('aria-pressed',String(el===button));
+    save('hat',settings.hat);
+    showroom.setHat(settings.hat);
+    showroom.greet();
+  };
+  $('spin').onclick=()=>showroom.spin(Math.PI*.5);
+  $('wear').onclick=dismiss;
 }
 function customize(){
   const options=(key,labels)=>labels.map((label,index)=>
@@ -83,6 +106,10 @@ function show(name, title, body, canClose=true) {
   panel.scrollTop=0;
 }
 function hide() {
+  if(dialog==='wardrobe'){
+    document.body.classList.remove('dressing');
+    showroom.dressing(false);
+  }
   dialog='';
   if (modal.open) modal.close();
 }
@@ -114,6 +141,7 @@ function message(text) {
   $('ok').onclick=leave;
 }
 function dismiss() {
+  if (dialog==='scan' && room) {waiting();return;}
   if (dialog==='pause') { hide();gameplay?.resume();return; }
   if (['results','waiting','online','notice','connecting'].includes(dialog)) { leave();return; }
   hide();
@@ -138,7 +166,8 @@ function instructions() {
   const rows=touch?mobile:desktop;
   show('help','あそびかた','<p>2対2で90秒。広く塗ったチームの勝ち！ 相手のインクに当たっても、スタート地点ですぐに復活します。</p><dl class="how">'+
     rows.map(([title,info])=>'<div><dt>'+title+'</dt><dd>'+info+'</dd></div>').join('')+
-    '</dl><p class="note">友だちとは2〜4人で遊べます。足りない人数はボットが担当します。</p>');
+    '</dl><p class="note">標準ゲームパッドは左右スティックで移動・照準、RTで射撃、LTで潜水。Aでジャンプ、RBでボム、Yでラッシュ、メニューボタンで一時停止。</p>'+
+    '<p class="note">友だちとは2〜4人で遊べます。足りない人数はボットが担当します。</p>');
 }
 
 function online(code='') {
@@ -166,6 +195,7 @@ async function connect(code) {
     room=opened;
     hostTeam=team;
     loadout=[settings.gun,0,0,0];
+    outfits=[settings.hat,0,0,0];
     matchSettings={stage:settings.stage,difficulty:settings.difficulty};
     waiting();
     room.connect((packet,from)=>{
@@ -180,9 +210,11 @@ async function connect(code) {
       if(opened.host) {
         if(packet.type==='joined' && !gameplay) {
           loadout[from]=null;
+          outfits[from]=0;
           publishRoster();
         }else if(packet.type==='gear' && !gameplay && [0,1,2].includes(packet.gun)){
           loadout[from]=packet.gun;
+          outfits[from]=hatId(packet.hat);
           if($('start-room'))$('start-room').disabled=!opened.members.every(seat=>Number.isInteger(loadout[seat]));
         }else if(packet.type==='left') {
           if(!gameplay)publishRoster();
@@ -195,8 +227,9 @@ async function connect(code) {
       }else if(['start','again','roster'].includes(packet.type)){
         if(gameplay&&packet.type!=='again')return;
         hostTeam=packet.team===1?1:0;
-        matchSettings={stage:packet.stage===1?1:0,difficulty:[0,1,2].includes(packet.difficulty)?packet.difficulty:1};
+        matchSettings={stage:[1,2].includes(packet.stage)?packet.stage:0,difficulty:[0,1,2].includes(packet.difficulty)?packet.difficulty:1};
         if(Array.isArray(packet.guns))loadout=[0,1,2,3].map(i=>[1,2].includes(packet.guns[i])?packet.guns[i]:0);
+        outfits=hatList(packet.hats);
         if(packet.type==='start')startBattle();
         else {
           if(gameplay)returnToRoom();
@@ -205,7 +238,7 @@ async function connect(code) {
       }else if(packet.type==='drop')gameplay?.drop(packet.seat);
       else gameplay?.accept(packet,from);
     });
-    if(!opened.host)opened.send({type:'gear',gun:settings.gun});
+    if(!opened.host)opened.send({type:'gear',gun:settings.gun,hat:settings.hat});
   } catch(e) {
     if(current!==session || dialog!=='online')return;
     $('error').textContent=e.message;
@@ -214,7 +247,7 @@ async function connect(code) {
 }
 
 function roster(type) {
-  return {type,members:room.members.slice(),team:hostTeam,guns:loadout.slice(),...matchSettings};
+  return {type,members:room.members.slice(),team:hostTeam,guns:loadout.slice(),hats:outfits.slice(),...matchSettings};
 }
 function publishRoster() {
   room.send(roster('roster'));
@@ -245,23 +278,50 @@ function waiting() {
     return '<div><b>'+name+'</b>'+members+'</div>';
   }).join('');
   const status=host?(ready?'対戦を開始できます。':'友だちの参加を待っています…'):'ホストの開始を待っています。';
+  const rules=host?
+    '<div class="room-outfit room-rules"><label>'+icon('pin')+'<select id="room-stage" aria-label="ステージ">'+
+      COURTS.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')+'</select></label>'+
+      '<label><small>CPU</small><select id="room-level" aria-label="ボットの強さ">'+
+      DIFFICULTIES.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')+'</select></label></div>':
+    '<div class="room-map">'+icon('pin')+COURTS[matchSettings.stage]+'<small>CPU '+DIFFICULTIES[matchSettings.difficulty]+'</small></div>';
+  const canScan=host&&slots.length<4&&!['127.0.0.1','localhost'].includes(inviteURL().hostname);
   show('waiting','対戦ルーム',
-    '<div class="room-map">'+icon('pin')+COURTS[matchSettings.stage]+'<small>CPU '+DIFFICULTIES[matchSettings.difficulty]+'</small>'+
-    '<select id="room-gear" aria-label="シューターを選択">'+GUNS.map((g,i)=>'<option value="'+i+'">'+g.name+'</option>').join('')+'</select></div>'+
-    '<div class="code-line"><strong id="room-code"></strong><small>参加 '+slots.length+' / 4人</small></div>'+
+    rules+
+    '<div class="room-outfit"><label>'+icon('fizz')+'<select id="room-gear" aria-label="シューターを選択">'+
+    GUNS.map((g,i)=>'<option value="'+i+'">'+g.name+'</option>').join('')+'</select></label>'+
+    '<label>'+icon('bow')+'<select id="room-hat" aria-label="きせかえを選択">'+
+    HATS.map((hat,i)=>'<option value="'+i+'">'+hat.name+'</option>').join('')+'</select></label></div>'+
+    '<div class="code-line"><strong id="room-code"></strong>'+
+    (canScan?'<button class="pill" id="scan" aria-label="招待用QRコードを表示">'+icon('qr')+'QR</button>':'')+
+    '<small>参加 '+slots.length+' / 4人</small></div>'+
     (myId>=0?'<div class="roster">'+teams+'</div>':'')+
     '<p id="room-status" aria-live="polite"></p><div class="actions">'+
     (host&&ready?'<button class="chunky yellow" id="start-room">対戦を開始</button>':'')+
     (host&&slots.length<4?'<button class="'+(ready?'pill':'chunky yellow')+'" id="share">'+icon('copy')+'招待リンクをコピー</button>':'')+
     '<button class="pill" id="leave">ルームを出る</button></div><p id="copy-info" class="note"></p>');
   $('room-code').textContent=room.code;
+  if(host){
+    $('room-stage').value=String(matchSettings.stage);
+    $('room-level').value=String(matchSettings.difficulty);
+    $('room-stage').onchange=$('room-level').onchange=()=>{
+      settings.stage=Number($('room-stage').value);
+      settings.difficulty=Number($('room-level').value);
+      matchSettings={stage:settings.stage,difficulty:settings.difficulty};
+      save('stage',settings.stage);save('difficulty',settings.difficulty);
+      syncSettings();
+      room.send(roster('roster'));
+    };
+    if($('scan'))$('scan').onclick=scanRoom;
+  }
   $('room-gear').value=String(settings.gun);
-  $('room-gear').onchange=e=>{
-    settings.gun=Number(e.target.value);
-    save('gun',settings.gun);
+  $('room-hat').value=String(settings.hat);
+  $('room-gear').onchange=$('room-hat').onchange=()=>{
+    settings.gun=Number($('room-gear').value);
+    settings.hat=hatId(Number($('room-hat').value));
+    save('gun',settings.gun);save('hat',settings.hat);
     syncSettings();
-    if(room.host)loadout[0]=settings.gun;
-    else room.send({type:'gear',gun:settings.gun});
+    if(room.host){loadout[0]=settings.gun;outfits[0]=settings.hat;}
+    else room.send({type:'gear',gun:settings.gun,hat:settings.hat});
   };
   $('room-status').textContent=mySide?'あなたは'+mySide+'チームです。'+status:'チームを確認しています…';
   $('leave').onclick=leave;
@@ -273,14 +333,37 @@ function waiting() {
     startBattle();
   };
 }
-async function shareRoom() {
+function inviteURL() {
   const url = new URL(location.href);
   url.search='';url.hash='';
   url.searchParams.set('room',room.code);
-  const label=$('copy-info');
   if (room.lanHost && ['127.0.0.1','localhost'].includes(url.hostname)) {
     url.hostname=room.lanHost;
-  } else if (['127.0.0.1','localhost'].includes(url.hostname)) {
+  }
+  return url;
+}
+async function scanRoom(){
+  const url=inviteURL(),current=room;
+  show('scan','スマホで参加',
+    '<canvas id="invite-qr" aria-label="対戦ルームの招待QRコード"></canvas>'+
+    '<p id="scan-note">カメラで読み取って「参加する」を押してね。</p>'+
+    '<button id="scan-return" class="chunky yellow">ルームに戻る</button>');
+  const canvas=$('invite-qr');
+  $('scan-return').onclick=dismiss;
+  try{
+    const {drawInvite}=await import('./invite.js');
+    if(room===current&&canvas.isConnected)drawInvite(canvas,url.href);
+  }catch{
+    if(room===current&&canvas.isConnected){
+      canvas.hidden=true;
+      $('scan-note').textContent='QRコードを表示できません。ルームで招待リンクをコピーしてください。';
+    }
+  }
+}
+async function shareRoom() {
+  const url=inviteURL();
+  const label=$('copy-info');
+  if (['127.0.0.1','localhost'].includes(url.hostname)) {
     label.textContent='同じWi-Fiの相手には、起動画面のLAN用URLとこのコードを送ってください。';
   }
   try {
@@ -317,7 +400,7 @@ function results(match, playerId) {
   const me=match.players[playerId], mine=me.team;
   const counts=match.paint.counts;
   const won=counts[mine]>counts[1-mine], draw=counts[0]===counts[1];
-  const a=match.paint.percent(0).toFixed(1), b=match.paint.percent(1).toFixed(1);
+  const [a,b]=match.paint.resultLabels();
   sound.play(won?'win':'lose');
   const title=draw?'引き分け！':NAMES[won?mine:1-mine]+'の勝ち！';
   const canRepeat=!room || room.host;
@@ -333,7 +416,7 @@ function results(match, playerId) {
   }).join('');
   const label=draw?'DRAW!':won?'WIN!':'LOSE…';
   show('results',title,'<div class="end-title '+(won?'victory':'')+'">'+label+'</div>'+
-    '<div class="result-row"><strong>ミント '+a+'%</strong><strong>'+b+'% ピーチ</strong></div>'+
+    '<div class="result-row'+(a.length>4||b.length>4?' close-score':'')+'"><strong>ミント '+a+'%</strong><strong>'+b+'% ピーチ</strong></div>'+
     '<div class="result-bar"><i style="width:'+a+'%"></i><i style="width:'+b+'%"></i></div>'+
     '<div class="stats"><canvas id="result-map" width="180" height="252" aria-label="最終マップ"></canvas>'+
     '<div class="lines"><div class="score-player score-head"><span>メンバー</span><span>塗った面積</span><span>KO</span></div>'+cards+'</div></div>'+
@@ -376,8 +459,8 @@ function startBattle() {
   $('game').hidden=false;
   document.body.classList.add('playing');
   const chosen=room?Math.floor(playerFor(room.seat,room.members,hostTeam)/2):team;
-  const options=room?{...matchSettings,loadout:loadout.slice(),sensitivity:settings.sensitivity}:
-    {...settings,loadout:[settings.gun]};
+  const options=room?{...matchSettings,loadout:loadout.slice(),hats:outfits.slice(),sensitivity:settings.sensitivity}:
+    {...settings,loadout:[settings.gun],hats:[settings.hat]};
   document.documentElement.style.setProperty('--team',PALETTE[chosen]);
   try {
     gameplay=gameModule.start({display,room,team:room?hostTeam:chosen,options,onPause:pause,onResult:results,touch});
@@ -389,6 +472,7 @@ function toggleSound() {
   sound.unlock();sound.play('tap');
 }
 function bind() {
+  $('dress').onclick=dressUp;
   $('custom').onclick=customize;
   $('location').onclick=customize;
   $('solo').onclick=startBattle;
@@ -410,10 +494,11 @@ function bind() {
   modal.addEventListener('cancel',e=>{e.preventDefault();dismiss();});
   modal.addEventListener('click',e=>{if(e.target===modal&&dialog!=='results')dismiss();});
   document.addEventListener('pointerdown',e=>{
+    document.body.classList.remove('pad-nav');
     if(!gameplay)touch=e.pointerType==='touch'||e.pointerType==='pen';
     sound.unlock();
     if(e.target.closest('button') && !e.target.closest('#game'))sound.play('tap');
-  },{passive:true});
+  },{passive:true,capture:true});
   document.addEventListener('keydown',()=>sound.unlock());
   let drag=null;
   const pet=$('pet');
@@ -444,6 +529,11 @@ function loop(now) {
   if(runtimeFailure)return;
   const dt=lastFrame?Math.max(0,(now-lastFrame)*.001):0;
   lastFrame=now;
+  const pad=padReader.read();
+  if(pad?.active&&navigator.userActivation?.hasBeenActive)sound.unlock();
+  if(dialog||!gameplay)navigatePad(pad,modal,dialog,dismiss);
+  else if(pad?.menu)pause();
+  else gameplay.setPad(pad);
   if(gameplay) {
     gameplay.frame(now,dt);
   } else if (!document.hidden && now-previousHomeTime>30) {
@@ -471,9 +561,10 @@ async function boot() {
   teamUI(read('team','0')==='1'?1:0,false);
   for(const key of ['stage','difficulty','gun']) {
     const v=Number(read(key,settings[key]));
-    if(Number.isInteger(v)&&v>=0&&v<=(key==='stage'?1:2))settings[key]=v;
+    if(Number.isInteger(v)&&v>=0&&v<=2)settings[key]=v;
   }
   settings.sensitivity=clamp(Number(read('sensitivity',1))||1,.4,2);
+  settings.hat=hatId(Number(read('hat',0)));
   syncSettings();
   showroom.draw(performance.now()*.001);
   $('loading').hidden=true;

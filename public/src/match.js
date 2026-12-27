@@ -1,10 +1,11 @@
 import {
   WIDTH, LENGTH, ROUND_TIME, RADIUS, clamp, spawnFor, resolveMovement, elevation, surface,
-  angleDiff, occluded, covers, inside
+  angleDiff, occluded, springs, SPRING_RADIUS
 } from './court.js';
 import { GUNS, aimScale } from './gear.js';
 import { Paint } from './paint.js';
 import { botInput } from './bots.js';
+import { BOMB_SPLASH, fly } from './flight.js';
 
 export const INTRO = 2.8;
 export const BOMB_RELOAD = 8;
@@ -21,7 +22,7 @@ function newPlayer(id, bot) {
   const start = spawnFor(id);
   return {
     id, team: Math.floor(id / 2), bot, gun:0, ...start,
-    y: 0, vy: 0, pitch: -.115, grounded: true, speed: 0, diving: false,
+    y: 0, vy: 0, pitch: -.115, grounded: true, speed: 0, diving: false, onPad:false,
     hp: 100, ink: 100, cooldown: 0, reload: 0, shield: 1.2, dead: 0, hurt: 0, rush:0, charge:0,
     points: 0, tags: 0, deaths: 0, fired: 0, step: 0, respawnSerial: 0,
     mind: { goal: { x: start.x * 2, z: -Math.sign(start.z) * 3 },
@@ -58,6 +59,15 @@ export function move(p, input, paint, dt) {
   } else if (p.y > ground + .09) p.grounded = false;
   if (p.grounded && !input.jump && Math.abs(p.y - ground) < .11) p.y = ground;
   p.step += speed * dt * 2.47;
+  const onPad=springs.length>0&&springs.some(pad=>(p.x-pad.x)**2+(p.z-pad.z)**2<=SPRING_RADIUS**2);
+  const launch=onPad&&!p.onPad&&p.grounded&&!p.diving;
+  p.onPad=onPad;
+  if(launch) {
+    p.vy=11.75;
+    p.grounded=false;
+    p.y+=.045;
+  }
+  return launch;
 }
 
 export class Match {
@@ -109,7 +119,7 @@ export class Match {
   respawn(p) {
     const start = spawnFor(p.id);
     Object.assign(p, start, { y: 0, vy: 0, pitch: -.115, hp: 100, ink: 100, grounded: true,
-      speed: 0, diving: false, dead: 0, shield: 2, hurt: 0, reload: 0 });
+      speed: 0, diving: false, dead: 0, shield: 2, hurt: 0, reload: 0, onPad:false });
     p.respawnSerial++;
     p.mind.goalTime = 0;
     this.paint.stamp(p.x, p.z, 1.45, p.team);
@@ -164,7 +174,7 @@ export class Match {
 
   burst(b) {
     const player = this.players[b.owner];
-    const radius = b.bomb ? 3.55 : GUNS[b.gun].splash;
+    const radius = b.bomb ? BOMB_SPLASH : GUNS[b.gun].splash;
     this.splash(player, b.x, b.z, radius);
     this.emit(b.bomb ? 'blast' : 'splash', b.x, Math.max(elevation(b.x,b.z) + .085, b.y), b.z, player.team, b.owner);
     if (!b.bomb) return;
@@ -177,16 +187,7 @@ export class Match {
   }
 
   stepShot(b, dt) {
-    b.life -= dt;
-    b.vy -= (b.bomb ? 17.5 : GUNS[b.gun].gravity) * dt;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.z += b.vz * dt;
-    if (Math.abs(b.x) > WIDTH / 2 || Math.abs(b.z) > LENGTH / 2 || b.life <= 0) return false;
-    if (b.y <= elevation(b.x, b.z) + .09) return false;
-    for (const box of covers) {
-      if (b.y < box.y + box.h && inside(box, b.x, b.z, .05)) return false;
-    }
+    if (!fly(b,dt)) return false;
     for (const player of this.players) {
       if (player.team === b.team || player.dead > 0 || player.shield > 0) continue;
       if (b.y < player.y - .1 || b.y > player.y + (player.diving ? .37 : 1.56)) continue;
@@ -225,7 +226,7 @@ export class Match {
         p.reload=0;
         this.emit('rush',p.x,p.y+.42,p.z,p.team,p.id);
       }
-      move(p, input, this.paint, dt);
+      if(move(p, input, this.paint, dt))this.emit('spring',p.x,p.y,p.z,p.team,p.id);
       if (p.diving) {
         p.ink = Math.min(100, p.ink + 50 * dt);
         if (!p.hurt) p.hp = Math.min(100, p.hp + 37 * dt);

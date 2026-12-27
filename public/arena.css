@@ -81,6 +81,8 @@
   background: #163755cc; padding: 8px 15px; border-radius: 19px; font-size: 13px; font-weight: 750;
 }
 kbd { color: var(--navy); padding: 1px 5px; background: var(--paper); font-family: inherit; border-radius: 5px; font-weight: 950; }
+.key-strip.pad-guide,.pad .key-strip:not(.pad-guide) { display:none; }
+@media(min-width:921px){.pad .key-strip.pad-guide { display:flex; }}
 .ability {
   display: flex; align-items: center; justify-content: center; gap: 1px; border-radius: 50%;
   width: 75px; height: 75px; background: var(--paper); border: 3px solid var(--navy); box-shadow: 0 4px var(--navy); touch-action: none;

@@ -8,6 +8,8 @@ export class Controller {
     this.el=el;
     this.touch=touch;
     this.sensitivity=1;
+    this.pad=null;
+    this.padActive=false;
     this.yaw=yaw;
     this.pitch=-.115;
     this.jump=0;
@@ -26,8 +28,9 @@ export class Controller {
 
     on(window,'keydown',e=>{
       if(!this.active || e.altKey || e.ctrlKey || e.metaKey)return;
-      if(e.code==='Escape' && !this.locked){e.preventDefault();pause();return;}
+      if(e.code==='Escape'){e.preventDefault();if(!e.repeat)pause();return;}
       if(!validKeys.has(e.code))return;
+      this.padMode(false);
       e.preventDefault();
       this.keys.add(e.code);
       if(!e.repeat) {
@@ -54,6 +57,7 @@ export class Controller {
 
     on(el,'pointerdown',e=>{
       if(!this.active || e.target.closest('#menu'))return;
+      this.padMode(false);
       if(e.pointerType!=='touch' && e.pointerType!=='pen') {
         if(this.touch){this.touch=false;el.classList.remove('touch');}
         if(e.target.closest('#bomb')) { this.bomb++;return; }
@@ -112,6 +116,23 @@ export class Controller {
     };
     for(const name of ['pointerup','pointercancel','lostpointercapture'])on(el,name,release);
   }
+  padMode(active) {
+    if(active===this.padActive)return;
+    this.padActive=active;
+    if(active&&this.touch){this.touch=false;this.el.classList.remove('touch');}
+    this.el.classList.toggle('pad',active);
+    $('bomb-key').textContent=active?'RB':'Q';
+    $('rush-key').textContent=active?'Y':'E';
+  }
+  setPad(pad) {
+    this.pad=pad;
+    if(!pad){this.padMode(false);return;}
+    if(!pad.active||!this.active)return;
+    this.padMode(true);
+    if(pad.jump)this.jump++;
+    if(pad.bomb)this.bomb++;
+    if(pad.rush)this.rush=true;
+  }
   turn(x,y,sensitivity) {
     sensitivity*=this.sensitivity;
     this.yaw+=x*sensitivity;
@@ -131,12 +152,14 @@ export class Controller {
     this.stick.style.left=this.stick.style.top='';
   }
   reset() {
+    this.pad=null;
     this.keys.clear();this.drag.clear();this.centerThumb();
     this.jump=this.bomb=0;this.rush=false;
     this.mouseShoot=false;this.dive=false;this.firing=false;this.tapShoot=false;
   }
   capture() {
-    if(this.touch || !this.active || this.locked || !this.el.requestPointerLock || !navigator.userActivation?.isActive)return;
+    if(this.touch || !this.active || this.locked || this.padActive || document.body.classList.contains('pad-nav'))return;
+    if(!this.el.requestPointerLock || !navigator.userActivation?.isActive)return;
     try { this.el.requestPointerLock()?.catch(()=>{}); } catch {}
   }
   suspend() {
@@ -147,6 +170,11 @@ export class Controller {
   updateAngles(dt) {
     if(!this.active)return;
     const pressed=key=>Number(this.keys.has(key));
+    if(this.padActive&&this.pad) {
+      const {yaw,pitch}=this.pad;
+      this.yaw+=yaw*(1.48+Math.abs(yaw)*1.99)*dt*this.sensitivity;
+      this.pitch-=pitch*(.85+Math.abs(pitch)*1.18)*dt*this.sensitivity;
+    }
     this.yaw+=(pressed('ArrowRight')-pressed('ArrowLeft'))*dt*2.76;
     this.pitch=clamp(this.pitch+(pressed('ArrowUp')-pressed('ArrowDown'))*dt*1.63,-.83,.5);
     if(Math.abs(this.yaw)>Math.PI*2)this.yaw=Math.atan2(Math.sin(this.yaw),Math.cos(this.yaw));
@@ -154,8 +182,8 @@ export class Controller {
   read() {
     if(!this.active)return {...idle(this.yaw),pitch:this.pitch};
     const pressed=key=>Number(this.keys.has(key));
-    const right=pressed('KeyD')-pressed('KeyA')+this.moveX;
-    const forward=pressed('KeyW')-pressed('KeyS')-this.moveY;
+    const right=pressed('KeyD')-pressed('KeyA')+this.moveX+(this.pad?.right||0);
+    const forward=pressed('KeyW')-pressed('KeyS')-this.moveY+(this.pad?.forward||0);
     const scale=Math.max(1,Math.hypot(right,forward));
     const sin=Math.sin(this.yaw),cos=Math.cos(this.yaw);
     return {
@@ -163,8 +191,8 @@ export class Controller {
       z:(right*sin-forward*cos)/scale,
       yaw:this.yaw,pitch:this.pitch,
       jump:this.jump>0,bomb:this.bomb>0,rush:this.rush,
-      dive:this.dive||this.keys.has('ShiftLeft')||this.keys.has('ShiftRight'),
-      shoot:this.firing||this.mouseShoot||this.tapShoot||this.keys.has('KeyF')
+      dive:this.dive||this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')||Boolean(this.pad?.dive),
+      shoot:this.firing||this.mouseShoot||this.tapShoot||this.keys.has('KeyF')||Boolean(this.pad?.shoot)
     };
   }
   consume() { this.jump=0;this.bomb=0;this.tapShoot=this.rush=false; }
@@ -172,6 +200,7 @@ export class Controller {
     this.disposed=true;
     this.suspend();
     this.abort.abort();
+    this.padMode(false);
     this.el.classList.remove('touch');
   }
 }

@@ -1,4 +1,7 @@
 const marks = {
+  qr: '<path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM21 15v3m-6 3h6"/>',
+  bow: '<path d="M9 10 4 6.8Q2 6 2 8.7v6.1Q2 17 4 16l5-3m6-3 5-3.2q2-.8 2 2v6.1q0 2.2-2 1.1l-5-3M10 14l-2.7 5.8m6.6-5.8 2.8 5.8"/><circle cx="12" cy="11.4" r="3"/>',
+  turn: '<path d="M5.7 7.5C3.5 8.6 2 10.1 2 12c0 3.3 4.5 6 10 6s10-2.7 10-6-4.5-6-10-6H9m3-3L9 6l3 3"/>',
   adjust: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>',
   fizz: '<path d="M3 12h7M4 8h3M4 16h3"/><circle cx="15" cy="12" r="3.1"/><circle cx="20" cy="6" r="1"/>',
   fan: '<path d="M3 12h5m2-2 6-6m-4 8h8m-10 2 6 6"/><circle cx="5" cy="12" r="2"/>',

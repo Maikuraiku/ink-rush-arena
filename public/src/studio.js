@@ -97,15 +97,16 @@ export async function studio(display) {
   bubbles.frustumCulled=false;
   const transform=new T.Object3D();
   scene.add(bubbles);
-  let yaw = -.34, target = -.34, action = -100, last = 0;
+  let yaw = -.34, target = -.34, action = -100, last = 0, dressing=false;
   function resize() {
     display.resize();
     const {w,h}=display.size;
     const portrait = matchMedia('(max-width:719px) and (orientation:portrait), (max-aspect-ratio:9/10)').matches;
     const wide = w / h;
-    const ratio = portrait ? clamp(.42 * wide / .48,.31,h<710?.378:.413) : clamp(wide * .53,.44,.628);
+    const normal = portrait ? clamp(.42 * wide / .48,.31,h<710?.378:.413) : clamp(wide * .53,.44,.628);
+    const ratio = dressing ? (portrait?Math.min(.404,wide*.91):Math.min(.652,wide*.52)):normal*(actor.hat?.946:1);
     const shiftX = portrait ? .5 : clamp(.74 - (wide-1.32)*.018,.69,.755);
-    const shiftY = portrait ? (h<710?.488:.477) : .47;
+    const shiftY = dressing ? (portrait?.265:.52) : (portrait ? (h<710?.488:.477) : .47)+(actor.hat?.015:0);
     const distance = 2.27 / ratio / (2 * Math.tan(18 * Math.PI / 180));
     camera.position.set(0,1.16+distance*.122,distance);
     camera.lookAt(0,1.15,0);
@@ -116,10 +117,12 @@ export async function studio(display) {
   resize();
   return {
     resize,
+    dressing(value) { dressing=value;target=-.34+Math.PI*2*Math.round(target/(2*Math.PI));resize(); },
+    setHat(value) { if(value!==(actor.hat||0)){actor.setHat(value);action=last;resize();} },
     setGun(value) { if(value!==actor.gun){actor.setGun(value);action=last;} },
     setStage(value) {
-      updateCoast.twilight(value===1);
-      light.setDusk(value===1);
+      updateCoast.setTime(value);
+      light.setTime(value);
     },
     setTeam(value) { actor.setTeam(value); action = last; target = -.36; },
     spin(amount) { target += amount; },
@@ -131,7 +134,7 @@ export async function studio(display) {
       yaw += (target-yaw)*(1-Math.exp(-dt*11));
       const hop = clamp((time-action)*1.9, 0,1);
       actor.root.rotation.y = yaw + Math.sin(time*.88)*.065;
-      actor.bounce = Math.sin(hop*Math.PI)*.25;
+      actor.bounce = Math.sin(hop*Math.PI)*(dressing?.078:actor.hat?.12:.22);
       actor.animate(time, {idle:true});
       for (let i=0;i<bubbles.count;i++) {
         const side=i%2?1:-1;

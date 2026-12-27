@@ -1,4 +1,4 @@
-import { PALETTE, WIDTH, LENGTH, COLS, ROWS, covers, clamp } from './court.js';
+import { PALETTE, WIDTH, LENGTH, COLS, ROWS, covers, clamp, springs, stage } from './court.js';
 import { BOMB_RELOAD,RUSH_TIME } from './match.js';
 import { sound } from './effects.js';
 import { GUNS } from './gear.js';
@@ -60,6 +60,10 @@ export class Hud {
     g.scale(w/WIDTH,h/LENGTH);
     g.fillStyle='#738a99';
     for(const b of covers)g.fillRect(b.x-b.w*.5,b.z-b.d*.5,b.w,b.d);
+    if(!match.finished)for(const pad of springs){
+      g.fillStyle='#ffcf3b';g.strokeStyle='#6c4672';g.lineWidth=.25;
+      g.beginPath();g.arc(pad.x,pad.z,.89,0,Math.PI*2);g.fill();g.stroke();
+    }
     const me=match.players[this.id];
     if(!match.finished)for(const p of match.players) {
       if(p.dead>0||(p.diving&&p.team!==me.team))continue;
@@ -109,7 +113,7 @@ export class Hud {
     $('bomb').classList.toggle('reloading',me.cooldown>0);
     const charged=me.charge>=100,active=me.rush>0;
     if(charged&&!this.charged&&me.dead<=0){
-      this.notify(this.touch?'雷マークでソーダラッシュ！':'E でソーダラッシュ！',now,1790);
+      this.notify(this.touch?'雷マークでソーダラッシュ！':this.pad?'Y でソーダラッシュ！':'E でソーダラッシュ！',now,1790);
       sound.play('refill');
     }
     this.charged=charged;
@@ -134,7 +138,7 @@ export class Hud {
       text='GO!';
       if(this.lastCount!==0) {
         sound.play('go');this.lastCount=0;
-        this.notify(this.instructions,now,3000);
+        this.notify(stage===2?'星を踏むと大ジャンプ！ 潜ると通過できます':this.pad?'右スティックで狙い、RT 長押しで連射':this.instructions,now,3000);
       }
     } else if(me.dead>0)text='復活まで '+Math.ceil(me.dead);
     $('shout').hidden=!text;
@@ -143,7 +147,7 @@ export class Hud {
       $('shout').classList.toggle('respawn',me.dead>0);
     }
     if(me.ink<Math.max(6,GUNS[me.gun].cost) && me.dead<=0 && !me.diving) {
-      this.notify(this.touch?'自分の色でしずくボタンを長押し':'自分の色で Shift を長押ししてインク補充',now,450);
+      this.notify(this.touch?'自分の色でしずくボタンを長押し':this.pad?'自分の色で LT を長押ししてインク補充':'自分の色で Shift を長押ししてインク補充',now,450);
     }
     if(now>=this.tipUntil || me.dead>0)$('toast').hidden=true;
   }
