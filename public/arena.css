@@ -226,3 +226,93 @@ kbd { color: var(--navy); padding: 1px 5px; background: var(--paper); font-famil
   #shout.opening { top:47%; font-size:clamp(56px,16vh,82px); }
   #shout.opening::before { font-size:14px; bottom:98%; box-shadow:0 2px var(--navy); }
 }
+
+/* Left and right beacons match the teams in the score bar. */
+#crews { position:absolute; display:flex; justify-content:space-between; inset:0 -8px; pointer-events:none; }
+#crews>div {
+  position:absolute; right:100%; top:50%; transform:translateY(-50%); background:#0a1b27e6;
+  box-shadow:inset 0 0 0 1px #ecfaff40,0 3px 13px #071c2b30;
+  border-radius:7px; display:flex; padding:8px; gap:5px; --side:var(--aqua);
+}
+#crews>div+div { right:auto; left:100%; --side:#ff7893; }
+#crews i {
+  width:clamp(12px,1.25vw,18px); aspect-ratio:1; position:relative; display:block;
+  background:var(--side); border-radius:4px;
+  transition:opacity .16s ease,background-color .16s ease;
+}
+#crews i::before {
+  content:''; position:absolute; left:20%; right:20%; top:27%; height:40%;
+  border-inline:2px solid #0c2632; border-radius:2px;
+}
+#crews i.me::after {
+  content:''; position:absolute; right:29%; left:29%; top:113%; height:2px;
+  border-radius:1px; background:#fff;
+}
+#crews .out { background:#59707b; }
+#crews .out::before {
+  inset:0; height:100%; border:0; transform:rotate(45deg);
+  background:linear-gradient(#0d2430,#0d2430) center / 62% 2px no-repeat,
+             linear-gradient(#0d2430,#0d2430) center / 2px 62% no-repeat;
+}
+#crews .powered { box-shadow:0 0 8px #ffd268; outline:2px solid #ffe463; }
+#velocity { inset:0; width:100%; height:100%; }
+#feed {
+  top:calc(var(--top) + 58px); right:var(--edge); display:grid; justify-items:end; gap:4px;
+  font-size:clamp(12px,1.04vw,15px); letter-spacing:.012em;
+}
+#feed>div {
+  display:flex; gap:9px; color:white; background:#081a26c7; border-radius:5px;
+  align-items:center; padding:5px 10px; animation:ko-arrival .17s ease-out;
+}
+#feed .involved { background:#0c2231ef; box-shadow:inset 0 -2px #ffda63; }
+#feed strong { font-weight:900; }
+#feed .mint { color:#62ffe1; }
+#feed .peach { color:#ff97ab; }
+#feed span { font-size:.9em; font-weight:1000; font-style:italic; color:#ffdc62; }
+@keyframes ko-arrival { from{ transform:translateX(14px); opacity:.2; } }
+#combo,#finish-call {
+  left:50%; translate:-50% -50%; padding:.18em .83em;
+  font-size:clamp(18px,3.65vmin,38px); font-style:italic; font-weight:1000;
+  white-space:nowrap; line-height:1.22; color:#ffeb83;
+  text-shadow:0 .08em 0 #071728; isolation:isolate;
+}
+#combo::before,#finish-call::before {
+  content:''; position:absolute; inset:0; background:linear-gradient(106deg,#092336f7,#0c1525e8);
+  clip-path:polygon(2% 8%,88% 8%,100% 0,94% 45%,98% 93%,17% 93%,0% 100%,6% 55%); z-index:-1;
+}
+#combo { top:61%; rotate:-4deg; }
+#combo::before { background:linear-gradient(112deg,#ffdd66 13%,#0b2233 14% 85%,var(--team) 86%); }
+#finish-call { top:25%; color:#fff9ef; animation:finish-entry .31s ease-out both; }
+#finish-call span { color:#ffdc4c; font-size:1.32em; margin-inline:.08em; }
+@keyframes finish-entry { from {translate:-55% -50%; scale:1.2; opacity:0;} }
+.final-push .clock-wrap { outline:2px solid #ffca50; box-shadow:0 0 24px #ffa52a55; }
+.final-push #clock { color:#ffdf69; }
+@media(max-width:950px),(max-height:560px) {
+  #crews>div { padding:6px; gap:3px; }
+  #crews i { width:11px; border-radius:3px; }
+  #feed { font-size:11px; top:calc(var(--top) + 48px); }
+  #feed>div { padding:3px 6px; gap:5px; }
+  #feed>div:nth-child(n+3) { display:none; }
+}
+@media(max-width:620px) {
+  #crews { inset:auto 6px 10px; height:3px; }
+  #crews>div,#crews>div+div {
+    background:transparent; box-shadow:none; left:0; right:auto; top:auto; padding:0; gap:2px;
+    transform:none; width:calc(50% - 30px); justify-content:center;
+  }
+  #crews>div+div { left:auto; right:0; }
+  #crews i { width:10px; height:3px; border-radius:1px; }
+  #crews i::before,#crews i::after { display:none; }
+  #crews .powered { background:#ffe576; box-shadow:none; outline:none; }
+  #crews .out { opacity:.5; }
+  .scores strong { padding-bottom:4px; line-height:23px; }
+  #feed { top:calc(var(--top) + 86px); font-size:10px; }
+  #feed>div:nth-child(n+2) { display:none; }
+  #feed>div:not(.involved) { opacity:.82; }
+}
+@media(max-height:475px) and (orientation:landscape) {
+  #feed { display:none; }
+  #finish-call { top:32%; }
+  #game.touch #toast { top:32%; font-size:10px; }
+}
+@media(prefers-reduced-motion:reduce){ #finish-call,#feed>div { animation:none; } }

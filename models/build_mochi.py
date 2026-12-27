@@ -275,7 +275,7 @@ tube("Chest patch", (0, -.4, .685), (0, -.43, .685), .109, shell, .013, 32)
 star("Star pin", (0, -.433, .685), .092, lemon, -.19)
 for x in [-.182, .182]:
     orb("Stud", (x, -.35, .73), (.022, .012, .022), light, 12, 8)
-# Two lime wedges printed on the back of a tall soda can.
+# Citrus emblem and two locking straps on the canister.
 block("Harness", (0, .283, .778), (.588, .27, .605), rubber, .091)
 tube("Can", (0, .53, .456), (0, .53, 1.158), .268, soda, .036, 28)
 for z in [.452, 1.13]:
@@ -302,6 +302,37 @@ for side in [-1,1]:
         tube("Swage", (x,.502,z-.033),(x,.502,z+.033),.043,copper,.004,12)
         tube("Clamp", (x,.502,z-.015),(x,.502,z+.015),.046,gunmetal,0,8)
     fastener((.198*side,-.34,.716),(side*.4,-1,0),.014)
+# Pressurised cartridge. Two amber fluid sight tubes flank the can.
+brine=enamel("Amber resin","FFA52B",.165,.25)
+for side in [-1,1]:
+    x=.224*side
+    y=.714
+    tube("Sight gauge shell",(x,y,.627),(x,y,1.003),.033,gunmetal,.004,14)
+    tube("Amber gauge",(x+.015*side,y+.014,.68),(x+.015*side,y+.014,.965),.023,brine,.005,14)
+    for z in [.65,.984]:
+        tube("Sight gauge ferrule",(x,y,z-.023),(x,y,z+.023),.045,steel,.005,16)
+        tube("Copper flare nut",(x,y,z-.01),(x,y,z+.01),.049,copper,.002,6)
+    for i in range(4):
+        z=.718+.059*i
+        tube("Etched index",(x+.015*side,y+.014,z),(x+.015*side,y+.014,z+.006),.024,edge,0,12)
+    # Tapered reflective trim on the harness.
+    tie=block("Harness webbing",(.368*side,.207,.729),(.07,.123,.412),gasket,.017)
+    tie.rotation_euler.y=-side*.232
+    for z in [.676,.743]:
+        belt=block("Harness weave",(.377*side,.27,z),(.072,.014,.025),lemon,.003)
+        belt.rotation_euler.y=-side*.232
+for n in range(2):
+    z=.611+n*.403
+    tube("Can shadow seam",(0,.53,z),(0,.53,z+.01),.271,edge,0,36)
+for n in range(8):
+    a=PI*n/4
+    x=math.sin(a)*.153
+    z=.842+math.cos(a)*.153
+    tube("Badge rivet",(x,.805,z),(x,.818,z),.009,copper,.001,8)
+# Machined coupling and a visible pressure valve at the base of the hose.
+for j in range(6):
+    p=Vector((-.12,.64,.515))+Vector((-.25,.026,-.062))*(.28+j*.075)
+    tube("Hose coupling",p,p+Vector((-.012,.001,-.003)),.06,steel if j in [0,5] else gunmetal,.002,16)
 path("Feed hose", [(-.12,.64,.515),(-.365,.666,.453),(-.548,.444,.573),(-.644,.061,.674)], .053, rubber)
 
 group("Helmet", (0, 0, 1.295))
@@ -373,9 +404,25 @@ for side in [-1,1]:
         x=side*.519
         y=.597*math.sqrt(1-(x/.755)**2-((alt-1.478)/.589)**2)
         fastener((x,y,alt),(x/.755**2,y/.597**2,(alt-1.478)/.589**2),.019)
-for i in range(3):
-    block("Status window",((i-1)*.045, .594, 1.521),(.032,.021,.022),gunmetal,.006)
-    block("Cell diode",((i-1)*.045, .605, 1.521),(.022,.005,.012),eye,.002)
+# A shallow curved instrument panel with individual diffuser lenses. Its eight
+# recessed lights track the player's ink or bolt charge in the chase camera.
+indicator = enamel("ChargeCells", "8FFFE2", .235)
+for i in range(8):
+    x=(i-3.5)*.043
+    z=1.565
+    y=.597*math.sqrt(1-(x/.755)**2-((z-1.478)/.589)**2)
+    up=Vector((x/.755**2,y/.597**2,(z-1.478)/.589**2)).normalized()
+    rot=Vector((0,1,0)).rotation_difference(up).to_euler()
+    for desc,mat,depth,sizes,r in [
+        ("Meter rail",gunmetal,.001,(.046,.021,.078),.004),
+        ("Light trap",gasket,.013,(.044,.011,.065),.004),
+        ("Charge diode",indicator,.02,(.033,.012,.048),.004)]:
+        led=block(desc,Vector((x,y,z))+up*depth,sizes,mat,r)
+        led.rotation_euler=rot
+for side in [-1,1]:
+    cap=block("Bracket",(.181*side,.576,1.565),(.024,.03,.078),steel,.005)
+    cap.rotation_euler.z=-side*.19
+    fastener((.181*side,.593,1.565),(side*.19,1,.11),.009)
 # A matching enamel pin, visible over the left shoulder in a match.
 pin = star("Rear enamel star", (.316, .512, 1.674), .133, lemon, .23)
 normal = Vector((.316/.755**2, .512/.597**2, .196/.589**2)).normalized()
@@ -429,6 +476,128 @@ tube("Muzzle",(-.612,-.921,.836),(-.612,-.966,.836),.122, visor)
 orb("Foam core",(-.612,-.961,.836),(.086,.018,.086), soda, 24, 14)
 tube("Outlet",(-.612,-.974,.836),(-.612,-.989,.836),.057,copper,.003,24)
 tube("Orifice",(-.612,-.99,.836),(-.612,-.993,.836),.035,gasket,0,24)
+
+
+# Grip return cap, hose coupling and enamel safety catch at the rear.
+tube("Pump cap",(-.612,-.124,.836),(-.612,-.043,.836),.161,gunmetal,.012,28)
+tube("Pump rim",(-.612,-.063,.836),(-.612,-.025,.836),.13,copper,.006,24)
+tube("Pump button",(-.612,-.026,.836),(-.612,-.006,.836),.102,edge,.004,20)
+for i in range(6):
+    a=i*PI/3
+    x,z=-.612+math.sin(a)*.113,.836+math.cos(a)*.113
+    tube("Pump index",(x,-.026,z),(x,-.022,z),.009,shell,0,8)
+tube("Intake coupler",(-.642,-.256,.562),(-.642,-.216,.562),.057,copper,.004,16)
+for i in range(3):
+    p=(-.63,-.298-i*.022,.579)
+    b=block("Grip ring",p,(.108,.017,.037),gunmetal,.004)
+for side in [-1,1]:
+    x=-.612+.194*side
+    tube("Quick release",(x,-.323,.835),(x+side*.032,-.323,.835),.061,gunmetal,.005,22)
+    tube("Enamel catch",(x+side*.022,-.323,.835),(x+side*.045,-.323,.835),.044,lemon,.007,20)
+for j in range(10):
+    a=(j+.5)*PI/5
+    x,z=-.612+math.sin(a)*.217,.836+math.cos(a)*.217
+    tab=block("Heat port",(x,-.825,z),(.046,.042,.009),gasket,.003)
+    tab.rotation_euler.y=a
+
+# The two detachable nozzles are modelled off-camera at a common coupling
+# height. Their local positive Z in glTF points down the barrel. Every round,
+# gasket and metal surface shares the puppet material and occlusion pipeline.
+optics=enamel("Optic", "155377", .115, .47)
+dart=enamel("Dart", "FF5C47", .225)
+def kit_bore(material, z, radius, length, x=0, h=0, sides=22, bevel=.005, label="Barrel"):
+    return tube(label,(cx+x,-z+length*.5,.85+h),(cx+x,-z-length*.5,.85+h),
+                radius,material,bevel,sides)
+
+def kit_block(material, x, h, z, w, height, length, bevel=.012, label="Housing"):
+    return block(label,(cx+x,-z,.85+h),(w,length,height),material,bevel)
+
+def screw(x,h,z,r=.012):
+    kit_bore(steel,z,r,.016,x,h,12,.002,"Retainer")
+    kit_bore(gasket,z+.009,r*.49,.002,x,h,6,0,"Socket")
+
+cx=2.18
+group("Shower",(cx,0,.85))
+kit_bore(gunmetal,-.019,.19,.143,sides=32,bevel=.012)
+kit_bore(steel,.002,.202,.035,sides=32)
+kit_block(shell,0,0,.072,.806,.36,.212,.076)
+kit_block(soda,0,0,.118,.831,.31,.157,.052)
+kit_block(steel,0,0,.162,.785,.26,.095,.032)
+kit_block(gasket,0,0,.197,.753,.21,.056,.024)
+for i in range(-2,3):
+    x=.147*i
+    # The centre jet and four fan nozzles have deep black internal baffles.
+    kit_bore(gunmetal,.224,.073,.05,x,0,18)
+    kit_bore(steel,.248,.068,.029,x,0,18)
+    kit_bore(copper,.263,.062,.025,x,0,16,.003)
+    kit_bore(lemon,.277,.051,.014,x,0,18,.002)
+    kit_bore(gasket,.286,.042,.009,x,0,16,.001)
+    kit_bore(soda,.291,.031,.004,x,0,14,.001)
+    kit_bore(edge,.294,.018,.005,x,0,12,.001)
+    kit_block(steel,x,0,.035,.037,.379,.077,.011)
+    kit_block(edge,x,.188,.071,.028,.016,.135,.004)
+    if i%2==0:
+        for sign in [-1,1]:
+            screw(x,.117*sign,.211)
+for side in [-1,1]:
+    x=.416*side
+    tube("End stop",(cx+x-.015*side,-.118,.85),(cx+x+.025*side,-.118,.85),.081,gunmetal,.004,18)
+    tube("Pressure plug",(cx+x,-.118,.85),(cx+x+.032*side,-.118,.85),.054,copper,.004,10)
+    fastener((cx+x+.035*side,-.118,.85),(side,0,0),.023)
+    kit_block(lemon,.3*side,.174,.079,.131,.041,.091,.01)
+kit_block(gunmetal,0,.184,.046,.329,.066,.118,.015)
+kit_block(lemon,0,.213,.054,.248,.032,.09,.009)
+for i in [-1,0,1]:
+    kit_block(light,i*.059,.215,.1,.04,.019,.009,.004)
+
+cx=3.39
+group("Jet",(cx,0,.85))
+for mat,z,r,d in [
+    (gunmetal,-.017,.18,.155),(soda,.028,.19,.086),(steel,.073,.173,.035),
+    (gasket,.263,.097,.455),(shell,.263,.117,.361),(steel,.113,.132,.035),
+    (copper,.187,.127,.049),(copper,.274,.127,.049),(copper,.361,.127,.049),
+    (gunmetal,.444,.142,.078),(steel,.463,.151,.024),(soda,.523,.144,.117),
+    (edge,.54,.148,.026),(steel,.594,.147,.035),(gunmetal,.626,.12,.039),
+    (copper,.65,.095,.022),(gasket,.663,.069,.009),(lemon,.668,.053,.007),
+    (edge,.673,.042,.006),(gasket,.677,.028,.006)]:
+    kit_bore(mat,z,r,d,sides=28,bevel=min(d*.19,.009))
+for i in range(12):
+    a=i*PI/6
+    def fin(mat,rad,z,w,h,d,label):
+        arm=kit_block(mat,rad*math.sin(a),rad*math.cos(a),z,w,h,d,.004,label)
+        arm.rotation_euler.y=a
+    fin(gasket,.145,.435,.031,.018,.055,"Knurling")
+    fin(gunmetal,.181,.019,.041,.021,.06,"Latch")
+    if i%3==1:
+        fin(steel,.128,.28,.017,.021,.273,"Guide rail")
+        fin(soda,.142,.28,.01,.011,.208,"Fluid line")
+    if i%2==0:
+        screw(.129*math.sin(a),.129*math.cos(a),.606,.009)
+# Rail-mounted optical sight. Gold dioptre ring, range drum and meniscus lenses.
+kit_block(gunmetal,0,.141,-.09,.112,.093,.318,.012)
+for z in [-.143,.036]:
+    kit_block(steel,0,.201,z,.086,.14,.068,.009)
+    kit_block(gasket,0,.242,z,.129,.052,.084,.013)
+for mat,z,r,d in [(gunmetal,-.054,.079,.426),(gasket,-.256,.095,.082),
+                  (copper,-.201,.09,.039),(soda,-.11,.083,.119),(steel,-.026,.084,.027),
+                  (copper,.092,.091,.116),(gunmetal,.152,.099,.066),(steel,.18,.098,.016),
+                  (gasket,.189,.084,.011),(optics,.198,.074,.012),(optics,-.298,.069,.016)]:
+    kit_bore(mat,z,r,d,h=.295,sides=26)
+for z in [.203,-.31]:
+    orb("Scope glass",(cx,-z,1.145),(.067,.011,.067),optics,22,10)
+for i in range(12):
+    a=i*PI/6
+    tick=kit_block(shell if i else dart,.091*math.sin(a),.295+.091*math.cos(a),.121,
+                   .006,.005,.036 if i%3==0 else .017,.001,"Dioptre scale")
+    tick.rotation_euler.y=a
+for side in [-1,1]:
+    tube("Adjuster",(cx,-.003,1.145),(cx+.117*side,-.003,1.145),.056,gunmetal,.005,20)
+    tube("Adjuster trim",(cx+.11*side,-.003,1.145),(cx+.127*side,-.003,1.145),.053,copper,.002,20)
+    fastener((cx+.127*side,-.003,1.145),(side,0,0),.027)
+for mat,r,z in [(steel,.056,1.229),(gasket,.06,1.247),(lemon,.052,1.259)]:
+    tube("Range selector",(cx,-.002,z),(cx,-.002,z+.017),r,mat,.003,18)
+for i in [-1,0,1]:
+    kit_block(light,.036*i,.103,-.09,.022,.018,.012,.004)
 
 # A reproducible studio view in the editable project.
 def light_source(name, position, energy, size, color):
@@ -521,11 +690,37 @@ def bake_occlusion(objects):
 
 
 bake_occlusion(runtime)
-bpy.ops.object.select_all(action="DESELECT")
-for obj in runtime:
-    obj.select_set(True)
-bpy.ops.export_scene.gltf(filepath=str(ASSETS / "mochi.glb"), export_format="GLB",
-                           use_selection=True, export_yup=True, export_texcoords=False,
-                           export_vertex_color="ACTIVE", export_all_vertex_colors=False,
-                           export_animations=False, export_cameras=False, export_lights=False)
-print("Mochi complete", len(runtime), "animated parts")
+
+
+def export(filename, items):
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in items:
+        obj.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=str(ASSETS / filename), export_format="GLB",
+                               use_selection=True, export_yup=True, export_texcoords=False,
+                               export_vertex_color="ACTIVE", export_all_vertex_colors=False,
+                               export_animations=False, export_cameras=False, export_lights=False)
+    for item in items:
+        item.data.calc_loop_triangles()
+        print(item.name, len(item.data.loop_triangles), "triangles")
+
+
+body = [obj for obj in runtime if obj.name not in ("Shower", "Jet")]
+attachments = [obj for obj in runtime if obj not in body]
+assert len(body) == 7 and len(attachments) == 2
+export("mochi.glb", body)
+for src in attachments.copy():
+    bpy.ops.object.select_all(action="DESELECT")
+    low = src.copy()
+    low.name = src.name+"Far"
+    low.data = src.data.copy()
+    scene.collection.objects.link(low)
+    bpy.context.view_layer.objects.active = low
+    low.select_set(True)
+    dec = low.modifiers.new("Small silhouette", "DECIMATE")
+    dec.ratio = .139
+    dec.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier=dec.name)
+    attachments.append(low)
+export("nozzles.glb", attachments)
+print("Mochi complete", len(body), "animated parts and", len(attachments), "nozzle variants")

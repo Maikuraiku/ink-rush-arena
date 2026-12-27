@@ -1,4 +1,4 @@
-// Pack original Poly Haven CC0 HDR panoramas and scanned materials for WebGL.
+// Pack the original Aster Sound render and CC0 scanned materials for WebGL.
 // See ASSETS.md for the source file names. Usage: node tools/pack-coast.mjs PATH
 import { createRequire } from 'node:module';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -11,7 +11,7 @@ const { FloatType } = require('three');
 const { HDRLoader } = await import(pathToFileURL(require.resolve('three/addons/loaders/HDRLoader.js')));
 const input = process.argv[2];
 const dest = fileURLToPath(new URL('../public/assets/harbour/',import.meta.url));
-if(!input)throw Error('Pass a directory containing the CC0 source assets.');
+if(!input)throw Error('Pass a directory containing the source assets.');
 await mkdir(dest,{recursive:true});
 const encode = x=>Math.min(255,Math.round(Math.log2(1+64*Math.max(0,x))*25.5));
 async function save(buf,w,h,name,quality=94) {
@@ -75,12 +75,11 @@ async function weather() {
   await save(a,1024,1024,'salt',90);
 }
 
-if(process.argv[3]!=='materials'){
-  await sky('harbour','witsand_private_harbor',3.91);
-  await sky('evening','the_sky_is_on_fire',.535);
-  await sky('bund','shanghai_bund',.37);
+const pick=process.argv[3]??'all';
+for(const [name,gain] of [['day',1.04],['sunset',1.08],['night',1.49]]){
+  if(['all','skies',name].includes(pick))await sky('aster-'+name,name,gain);
 }
-if(process.argv[3]!=='skies'){
+if(pick==='materials'||pick==='all'){
   await slab('apron','concrete_floor_worn_02',2,1536);
   await slab('timber','wood_planks_grey',1,1024);
   await weather();

@@ -2,15 +2,15 @@ import * as T from '../vendor/three.module.js';
 
 // All game scenes reuse the same texture objects. The visible sky keeps its
 // full resolution; rough metal and the painted shell use a smaller PMREM.
-const charts=['harbour','evening','bund'];
+const charts=['aster-day','aster-sunset','aster-night'];
 const files=['apron','apron-surface','salt','timber','timber-surface'];
 const textureURLs={
-  'harbour-mobile':new URL('../assets/harbour/harbour-mobile.webp',import.meta.url),
-  'evening-mobile':new URL('../assets/harbour/evening-mobile.webp',import.meta.url),
-  'bund-mobile':new URL('../assets/harbour/bund-mobile.webp',import.meta.url),
-  'harbour':new URL('../assets/harbour/harbour.webp',import.meta.url),
-  'evening':new URL('../assets/harbour/evening.webp',import.meta.url),
-  'bund':new URL('../assets/harbour/bund.webp',import.meta.url),
+  'aster-day-mobile':new URL('../assets/harbour/aster-day-mobile.webp',import.meta.url),
+  'aster-sunset-mobile':new URL('../assets/harbour/aster-sunset-mobile.webp',import.meta.url),
+  'aster-night-mobile':new URL('../assets/harbour/aster-night-mobile.webp',import.meta.url),
+  'aster-day':new URL('../assets/harbour/aster-day.webp',import.meta.url),
+  'aster-sunset':new URL('../assets/harbour/aster-sunset.webp',import.meta.url),
+  'aster-night':new URL('../assets/harbour/aster-night.webp',import.meta.url),
   'apron':new URL('../assets/harbour/apron.webp',import.meta.url),
   'apron-surface':new URL('../assets/harbour/apron-surface.webp',import.meta.url),
   'salt':new URL('../assets/harbour/salt.webp',import.meta.url),
@@ -80,8 +80,8 @@ export function preparePort(renderer) {
   return pending;
 }
 
-export const solarHeading=[.5996,.666,.6];
-export const panoramaFront=(index,lobby)=>(lobby?[.628,.626,.526]:[.515,.615,.543])[index];
+export const solarHeading=[.735,.666,.6];
+export const panoramaFront=(index,lobby)=>(lobby?[.303,.699,.495]:[.477,.584,.537])[index];
 export function coastLight(scene,index,lobby){
   const tex=panoramas[index];
   const aim=panoramaFront(index,lobby);
@@ -95,7 +95,7 @@ export function coastLight(scene,index,lobby){
 // Scene linear light in the 0..16 range, encoded into a compact WebP texture.
 // The centre band keeps full 8K horizon detail. Latitude remapping mirrors
 // the three ranges used by the packer and by lightingMap above.
-export const photograph=`
+export const skySample=`
   uniform sampler2D sky;
   uniform float turn;
   vec3 portSample(vec3 ray, float lod) {

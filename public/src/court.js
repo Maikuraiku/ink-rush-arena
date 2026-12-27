@@ -168,9 +168,12 @@ export function cellIndex(x, z) {
   return col >= 0 && row >= 0 && col < COLS && row < ROWS ? row * COLS + col : -1;
 }
 
-export function spawnFor(id) {
-  const side = id < 2 ? 1 : -1;
-  return { x: (id % 2 ? 1.54 : -1.54) * side, z: 17.75 * side, yaw: side === 1 ? 0 : Math.PI };
+export function spawnFor(id,size=2) {
+  // Fan out to the two outer lanes, keeping the first pair lined up with the pads.
+  const side=id<size?1:-1;
+  const lane=id%size;
+  const x=[-1.54,1.54,-4.33,4.33,-7.32,7.32][lane];
+  return {x:x*side,z:(lane<2?17.75:lane<4?18.18:18.52)*side,yaw:side===1?0:Math.PI};
 }
 
 function canEnter(x,z,y) {

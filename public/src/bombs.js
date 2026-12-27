@@ -52,9 +52,11 @@ function forecast(team){
 }
 
 export class Bombs {
-  constructor(scene){
-    // Each player can only have one bomb in flight at a time.
-    this.items=[0,0,1,1].map(team=>{
+  constructor(scene,size=2,individualId=-1,rapid=false){
+    this.stride=rapid?2:1;
+    this.items=Array.from({length:size*2*this.stride},(_,i)=>{
+      const owner=Math.floor(i/this.stride);
+      const team=individualId<0?Number(owner>=size):Number(owner!==individualId);
       const bottle=sodaBottle(team),guide=forecast(team);
       scene.add(bottle,guide.ring);
       bottle.visible=guide.ring.visible=false;
@@ -65,7 +67,9 @@ export class Bombs {
     for(const {bottle,ring} of this.items)bottle.visible=ring.visible=false;
   }
   draw(shot,time){
-    const item=this.items[shot.owner];
+    const i=shot.owner*this.stride;
+    let item=this.items[i];
+    if(this.stride===2&&item&&item.bottle.visible)item=this.items[i+1];
     if(!item)return;
     if(item.id!==shot.id){
       item.id=shot.id;

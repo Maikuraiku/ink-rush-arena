@@ -6,6 +6,8 @@ let audio, bus, noise, enabled=true;
 const cooldown=new Map();
 // pitch sweep (Hz), length, level, filter sweep for water/air, splash level
 const presets={
+  snipe:[1350,53,.28,.12,6210,320,.18],
+  collect:[846,1790,.24,.065,4100,2550,.060],
   tap:[475,744,.069,.043,1800,520,.025],
   spray:[255,74,.093,.061,2700,640,.049],
   fan:[225,54,.16,.087,3900,670,.10],
@@ -20,6 +22,9 @@ const presets={
   hurt:[134,43,.178,.081,1950,335,.088],
   dive:[318,87,.226,.067,2200,170,.10],
   tick:[741,460,.105,.048,920,350,.013],
+  tag:[272,1150,.15,.066,3800,1150,.064],
+  combo:[412,1500,.268,.074,2700,6100,.092],
+  final:[88,330,.59,.096,470,2700,.116],
   go:[447,881,.30,.051,650,2160,.036],
   win:[222,910,.56,.062,560,2350,.063],
   lose:[310,117,.461,.057,1150,235,.034],
@@ -71,7 +76,14 @@ export const sound={
         audio=new AudioContext({latencyHint:'interactive'});
         bus=audio.createGain();
         bus.gain.value=.91;
-        bus.connect(audio.destination);
+        // Keep stacked volleys and the score within the same mix headroom.
+        const limiter=audio.createDynamicsCompressor();
+        limiter.threshold.value=-5;
+        limiter.knee.value=5;
+        limiter.ratio.value=9;
+        limiter.attack.value=.003;
+        limiter.release.value=.16;
+        bus.connect(limiter).connect(audio.destination);
         score.prepare(audio);
         noise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);
         const samples=noise.getChannelData(0);
@@ -96,6 +108,25 @@ export const sound={
     }else output.connect(bus);
     const vary=.94+Math.random()*.12;
     voice(now,from*vary,to,duration,volume,output,['hurt','bomb','jet'].includes(name)?'triangle':'sine');
+    if(name==='snipe'){
+      voice(now,219,38,.31,.19,output,'triangle');
+      voice(now+.128,620,96,.21,.052,output);
+      voice(now+.78,950,480,.06,.045,output,'triangle');
+      voice(now+.93,1360,670,.053,.059,output,'triangle');
+    }
+    if(name==='bomb'||name==='rush'||name==='combo'||name==='final'){
+      // Short pressure transient, followed by a slower low-end tail.
+      const bomb=name==='bomb';
+      voice(now,bomb?168:112,bomb?41:55,.23,bomb?.19:.09,output);
+      voice(now+.036,bomb?76:122,bomb?32:46,bomb?.60:.38,bomb?.123:.074,output,'triangle');
+      const spray=audio.createBufferSource(),low=audio.createBiquadFilter();
+      spray.buffer=noise;low.type='lowpass';
+      low.frequency.setValueAtTime(bomb?1460:2300,now);
+      low.frequency.exponentialRampToValueAtTime(105,now+.41);
+      spray.connect(low).connect(envelope(now+.021,.58,bomb?.32:.135,output));
+      spray.start(now+.021,.12,.6);
+      spray.onended=()=>{spray.disconnect();low.disconnect();};
+    }
     const bubbleCount={dive:4,pop:5,bomb:6,fan:3,refill:2,win:8,rush:9}[name]||0;
     for(let j=0;j<bubbleCount;j++){
       const f=340+Math.random()*590;

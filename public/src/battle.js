@@ -1,25 +1,26 @@
 import { Match, STEP } from './match.js';
 import { Pier } from './pier.js';
 import { Hud } from './hud.js';
+import { modeId, weaponFor } from './rules.js';
 import { Controller } from './controller.js';
 import { Link } from './sync.js';
 import { sound } from './effects.js';
-import { playerFor } from './room.js';
+import { playerFor,teamSize } from './squads.js';
 import { setStage,stage } from './court.js';
-import { chooseHats } from './wardrobe.js';
+import { chooseHats, chooseSuits } from './wardrobe.js';
 
 // Keep at most one unopened court ready. Submit shader compilation while
 // the lobby is showing. The match clock and network stay entirely idle.
 let ready=null;
-export function warmup(display,index,id) {
+export function warmup(display,index,id,size=2,mode=0) {
   const r=display.renderer;
   if(id<0||!r.extensions.has('KHR_parallel_shader_compile'))return;
-  if(ready&&ready.index===index&&ready.area.localId===id&&ready.quality===display.preset)return;
+  if(ready&&ready.area.mode===mode&&ready.index===index&&ready.area.localId===id&&ready.area.runners.length===size*2&&ready.quality===display.preset)return;
   const previous=stage, target=r.getRenderTarget();
   let area;
   try {
     setStage(index);
-    area=new Pier(display,id);
+    area=new Pier(display,id,null,size,mode);
     if(display.lens && (display.preset===1||!display.autoLite))r.setRenderTarget(display.lens.frame);
     // compile() queues the jobs without waiting for GL completion. The
     // WebGL extension lets other frames render until we need these programs.
@@ -35,40 +36,45 @@ export function warmup(display,index,id) {
   }
 }
 
-function openCourt(display,id,players) {
+function openCourt(display,id,players,mode) {
   const cached=ready;
   ready=null;
   if(cached){
     const {area,index}=cached;
-    if(index===stage && area.localId===id && area.display===display){
+    if(area.mode===mode && index===stage && area.localId===id && area.runners.length===players.length && area.display===display){
       area.equip(players);
       area.resize();
       return area;
     }
     area.dispose();
   }
-  return new Pier(display,id,players);
+  return new Pier(display,id,players,players.length/2,mode);
 }
 
-export function start({display, room, team, onPause, onResult, touch, options={}}) {
+export function start({display, room, gyro, team, onPause, onResult, touch, options={}}) {
   const seats=room?room.members.slice():[0];
-  const player=seat=>playerFor(seat,seats,team);
+  const size=teamSize(room?.size??options.size);
+  const player=seat=>playerFor(seat,seats,team,size);
   const id=player(room?.seat||0);
-  const localTeam=Math.floor(id/2);
   setStage(options.stage);
-  const match=new Match(Boolean(room));
+  const match=new Match(Boolean(room),size,modeId(options.mode));
   for(const p of match.players) {
     const seat=seats.find(s=>player(s)===p.id);
     p.bot=seat===undefined;
     p.seat=seat;
-    p.gun=p.bot?(p.id%2?1:0):(options.loadout?.[seat]||0);
+    p.card=p.bot?null:options.cards?.[seat];
+    p.gun=weaponFor(match.rule,p.bot?[0,1,2,0,1,2][p.id%size]:(options.loadout?.[seat]||0));
   }
   chooseHats(match.players,options.hats);
+  chooseSuits(match.players,options.suits);
   match.options=options;
   const me=match.players[id];
-  const pier=openCourt(display,id,match.players);
-  const hud=new Hud(id,touch);
+  const pier=openCourt(display,id,match.players,match.mode);
+  const hud=new Hud(id,touch,size,match.mode);
   const control=new Controller(document.getElementById('game'),me.yaw,touch,onPause);
+  control.sniper=!!match.rule.sniper;
+  control.pitch=me.pitch=control.sniper?(stage===0&&!me.individual?.195:0):-.115;
+  control.homePitch=control.pitch;
   control.sensitivity=options.sensitivity||1;
   const guest=Boolean(room && !room.host);
   const links=new Map();
@@ -90,11 +96,27 @@ export function start({display, room, team, onPause, onResult, touch, options={}
       if(over&&!guest)for(const target of links.values())target.send(now,null,[]);
       return;
     }
+    if(control.sniper&&control.bomb){
+      control.scopeToggle=!control.scopeToggle;
+      control.bomb=0;
+    }
+    control.scoped=control.sniper&&(control.scopeHeld||control.scopeToggle)&&me.dead<=0&&!me.diving&&match.time>=0;
+    hud.scoped=control.scoped;
+    if(visible&&!paused&&me.dead<=0&&match.time>-.55)gyro?.aim(control);
+    if(control.recenter){
+      control.recenter=false;
+      control.pitch=control.homePitch;
+      // Align to travel while moving. At rest keep the horizontal heading.
+      if(control.lastHeading!==undefined&&me.speed>.25)control.yaw=control.lastHeading;
+      control.mouse.reset();gyro?.clearAim();
+    }
     control.updateAngles(Math.min(.1,dt));
     hud.touch=control.touch;
     hud.pad=control.padActive;
+    hud.nintendo=control.nintendo;
     accrued+=dt;
     const input=control.read();
+    if(Math.hypot(input.x,input.z)>.24)control.lastHeading=Math.atan2(input.x,-input.z);
     if (accrued>=STEP) {
       if(input.jump && me.grounded && me.dead<=0 && match.time>=0)sound.play('jump');
       if(guest)link.input(input);
@@ -116,8 +138,9 @@ export function start({display, room, team, onPause, onResult, touch, options={}
     if(respawns!==me.respawnSerial){
       respawns=me.respawnSerial;
       control.mouse.reset();
-      control.yaw=localTeam===0?0:Math.PI;
-      control.pitch=-.115;
+      control.yaw=me.spawnYaw;
+      control.scopeToggle=false;
+      control.pitch=control.homePitch;
       pier.first=true;
     }
     if(me.diving && !wasDiving)sound.play('dive');
@@ -131,7 +154,16 @@ export function start({display, room, team, onPause, onResult, touch, options={}
     for(const target of links.values())target.send(now,input,effects);
     if(visible) {
       for(const event of effects) {
-        pier.effect(event);
+        pier.effect(event,match.players[event.source]);
+        if(event.type==='snipe'){
+          const p=match.players[event.source];
+          const dx=p.x-me.x,dz=p.z-me.z,d=Math.hypot(dx,dz);
+          sound.play('snipe',p===me?1:Math.max(.08,.56-d/52),(dx*Math.cos(control.yaw)+dz*Math.sin(control.yaw))/Math.max(1,d));
+        }
+        if((event.type==='collect'||event.type==='cash')&&event.source===id){
+          hud.notify((event.type==='collect'?'スター +':'賞金 +')+event.value,now,870);
+          sound.play('collect');
+        }
         if(event.type==='hit'&&event.source===id){hud.hit(now);sound.play('hit');}
         if(event.type==='fire'||event.type==='blast') {
           const dx=event.x-me.x,dz=event.z-me.z,distance=Math.hypot(dx,dz);
@@ -148,9 +180,9 @@ export function start({display, room, team, onPause, onResult, touch, options={}
           sound.play('rush');
         }
         if(event.type==='pop') {
-          sound.play('pop');
-          if(event.source===id)hud.notify('ライバルをシャボン玉にした！',now);
-          else if(event.team===localTeam&&event.id!==id)hud.notify('なかまがライバルを倒した！',now);
+          const distance=Math.hypot(event.x-me.x,event.z-me.z);
+          sound.play('pop',event.id===id||event.source===id?1:Math.max(0,.55-distance/34));
+          hud.knockout(match,event,now);
         }
         if(event.type==='hit' && event.id===id) {
           hud.hurt(event.source,now);

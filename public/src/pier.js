@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import { CrowdDraw } from './parade.js';
 import { addCoast, lighting, Toys, marineCoat } from './scenery.js';
 import { WIDTH, LENGTH, COLS, ROWS, CELLS, covers, decks, elevation, surface, upperAt, road, PALETTE, hash, clamp, stage } from './court.js';
 import { upperSurface,upperMarkings,trusses,pylon } from './viaduct.js';
@@ -11,6 +12,11 @@ import { coatCourt } from './ink.js';
 import { Wakes } from './wake.js';
 import { LiquidWaves } from './waves.js';
 import { Stickers } from './stickers.js';
+import { Surge } from './surge.js';
+import { Beacons } from './beacons.js';
+import { ruleFor,viewTeam } from './rules.js';
+import { playerName } from './squads.js';
+import { SNIPER_EYE } from './sniper.js';
 import { Splashes } from './splashes.js';
 
 const TAU = Math.PI * 2;
@@ -147,7 +153,7 @@ function courtTexture(raised) {
   return texture;
 }
 
-function courtFloor(scene,lower,upper,cutAway) {
+function courtFloor(scene,lower,upper,cutAway,localId) {
   const plane=new T.PlaneGeometry(WIDTH,LENGTH,COLS,ROWS);
   plane.rotateX(-Math.PI/2);
   const pos=plane.getAttribute('position');
@@ -174,8 +180,9 @@ function courtFloor(scene,lower,upper,cutAway) {
       const k=i%CELLS,row=Math.floor(k/COLS),col=k%COLS;
       const layer=layers[i>=CELLS?1:0];
       const j=((ROWS-1-row)*COLS+col)*4;
-      layer.data[j]=paint.grid[i]===1?255:0;
-      layer.data[j+1]=paint.grid[i]===2?255:0;
+      const value=paint.grid[i],mine=paint.owners>2?localId+1:1;
+      layer.data[j]=value===mine?255:0;
+      layer.data[j+1]=value&&value!==mine?255:0;
       layer.dirty=true;
     }
     paint.changed.clear();
@@ -295,7 +302,7 @@ function obstacle(t,decals,box) {
   }
 }
 
-function props(scene,centre,splashes) {
+function props(scene,centre,splashes,surge) {
   const t=new Toys();
   const decals=new Stickers();
   t.add('box','#3b535d',0,-.84,0,WIDTH+1,1.45,LENGTH+1);
@@ -372,6 +379,7 @@ function props(scene,centre,splashes) {
   // Keep the local player in view behind cover or another mascot. Only geometry
   // between the camera and the player's centre is cut away.
   const cutAway=shader=>{
+    surge.coat(shader);
     shader.uniforms.playerView={value:centre};
     shader.fragmentShader='uniform vec3 playerView;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
@@ -405,16 +413,24 @@ function props(scene,centre,splashes) {
 function runnerLabel(text,color) {
   const c=document.createElement('canvas');c.width=224;c.height=72;
   const g=c.getContext('2d');
+  const draw=label=>{
+  g.clearRect(0,0,c.width,c.height);
   g.fillStyle='#0a1c27e8';
   g.beginPath();g.roundRect(14,3,196,50,9);g.fill();
   g.strokeStyle='#ffffff55';g.lineWidth=1.65;g.stroke();
   g.fillStyle=color;g.beginPath();g.moveTo(31,18);g.lineTo(50,18);g.lineTo(46,38);g.lineTo(27,38);g.fill();
   g.beginPath();g.moveTo(102,54);g.lineTo(122,54);g.lineTo(112,68);g.fill();
   g.font='1000 30px Nunito, "Yu Gothic UI", sans-serif';g.textAlign='center';g.textBaseline='middle';
-  g.fillStyle='#fff';g.fillText(text,126,30);
+  g.fillStyle='#fff';g.fillText(label,126,30,145);
+  };
+  draw(text);
   const tag=new T.CanvasTexture(c);tag.colorSpace=T.SRGBColorSpace;
   const sprite=new T.Sprite(new T.SpriteMaterial({map:tag,transparent:true,depthWrite:false}));
-  sprite.scale.set(1.33,.428,1);
+  sprite.scale.set(1.41,.45,1);
+  sprite.rename=label=>{
+    if(label===text)return;
+    text=label;draw(text);tag.needsUpdate=true;
+  };
   return sprite;
 }
 
@@ -476,9 +492,9 @@ function footprint(team) {
   return {mesh,place};
 }
 
-function avatar(id, localId) {
-  const team = id<2?0:1;
-  const group = new T.Group(), actor = new Mochi(team);
+function avatar(id,localId,size,individual) {
+  const team=individual?Number(id!==localId):Number(id>=size);
+  const group = new T.Group(), actor = new Mochi(team,id===localId);
   actor.root.scale.setScalar(.715);
   group.add(actor.root);
   const foot=footprint(team);
@@ -489,7 +505,7 @@ function avatar(id, localId) {
   for(const side of [-1,1])drops.add('cone',PALETTE[team],.19*side,.27,0,.22,.23,.24);
   swimmer.add(drops.build(false));
   group.add(swimmer);
-  const friend=(localId<2)===(id<2);
+  const friend=!individual&&(localId<size)===(id<size);
   const tag=id===localId?null:runnerLabel(friend?'なかま':'ライバル', PALETTE[team]);
   if(tag){ tag.position.y=2.10;group.add(tag); }
   const shield=bubbleShield(team);
@@ -499,7 +515,9 @@ function avatar(id, localId) {
 }
 
 export class Pier {
-  constructor(display,localId,players) {
+  constructor(display,localId,players,size=players?players.length/2:2,mode=0) {
+    this.mode=mode;
+    this.rule=ruleFor(mode);
     this.display=display;
     this.scene=new T.Scene();
     this.camera=new T.PerspectiveCamera(58,1,.06,220);
@@ -511,19 +529,19 @@ export class Pier {
     this.upperWaves=new LiquidWaves();
     this.playerView=new T.Vector3();
     this.splashes=new Splashes(this.scene);
-    const cutAway=props(this.scene,this.playerView,this.splashes);
-    this.transfer=courtFloor(this.scene,this.waves,this.upperWaves,cutAway);
+    this.surge=new Surge(this.scene);
+    const cutAway=props(this.scene,this.playerView,this.splashes,this.surge);
+    this.transfer=courtFloor(this.scene,this.waves,this.upperWaves,cutAway,localId);
+    this.crowd=new CrowdDraw(this.scene,size*2);
     this.foreground=new Map();
     this.lagoon=addLagoon(this.scene);
     this.localId=localId;
-    this.runners=[0,1,2,3].map(id=>avatar(id,localId));
+    this.runners=Array.from({length:size*2},(_,id)=>avatar(id,localId,size,this.rule.solo));
     for(const runner of this.runners)this.scene.add(runner.group);
     const faded=new WeakSet();
-    this.equip=list=>this.runners.forEach((r,id)=>{
-      const gun=list?.[id]?.gun||0,hat=list?.[id]?.hat||0;
-      if(r.actor.gun!==gun)r.actor.setGun(gun);
-      if(r.actor.hat!==hat)r.actor.setHat(hat);
-      if(id!==localId)r.actor.root.traverse(node=>{
+    const prepareActor=(r,id)=>{
+      if(id===localId)return;
+      r.actor.root.traverse(node=>{
         if(!node.isMesh||!node.material.isMeshStandardMaterial||faded.has(node.material))return;
         if(!this.foreground.has(node.material)){
           const copy=node.material.clone();
@@ -539,12 +557,22 @@ export class Pier {
         }
         node.material=this.foreground.get(node.material);
       });
+    };
+    this.prepareActor=prepareActor;
+    this.equip=list=>this.runners.forEach((r,id)=>{
+      const gun=list?.[id]?.gun||0,hat=list?.[id]?.hat||0;
+      if(list?.[id]&&r.tag)r.tag.rename(playerName(list[id],localId,true));
+      if(r.actor.gun!==gun)r.actor.setGun(gun);
+      if(r.actor.hat!==hat)r.actor.setHat(hat);
+      if(r.actor.suit!==(list?.[id]?.suit||0))r.actor.setSuit(list?.[id]?.suit);
+      prepareActor(r,id);
     });
     this.equip(players);
-    this.wakes=new Wakes(this.scene);
+    this.wakes=new Wakes(this.scene,size*2);
     this.spots=[];
     this.ripples=new FoamRings(this.scene);
-    this.bombs=new Bombs(this.scene);
+    this.bombs=new Bombs(this.scene,size,this.rule.solo?localId:-1,this.rule.bombs);
+    this.beacons=new Beacons(this.scene,this.rule,localId);
     const liquid=new T.MeshStandardMaterial({roughness:.23});
     liquid.onBeforeCompile=shader=>{
       shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -559,7 +587,7 @@ export class Pier {
         #include <opaque_fragment>
       `);
     };
-    this.drops=new T.InstancedMesh(new T.SphereGeometry(1,11,8),liquid,585);
+    this.drops=new T.InstancedMesh(new T.SphereGeometry(1,11,8),liquid,480+size*96);
     this.drops.frustumCulled=false;
     this.drops.count=0;
     // Create the colour attribute before shader warmup, so the first shot
@@ -587,9 +615,16 @@ export class Pier {
     this.camera.updateProjectionMatrix();
   }
 
-  effect(event) {
+  effect(event,source) {
+    if(this.rule.solo)event={...event,team:Number(event.source!==this.localId)};
     const actor=this.runners[event.id]?.actor;
+    if(event.type==='snipe'){
+      if(actor)actor.kick=1;
+      this.beacons.rays?.fire(event,source);
+      this.splashes.burst({...event,type:'splash'});
+    }
     if(event.type==='fire') { if(actor)actor.kick=1;return; }
+    if(!this.still.matches&&(event.type==='blast'||event.type==='pop'||event.type==='rush'))this.surge.emit(event);
     if(event.type==='blast'||event.type==='splash')this.splashes.burst(event);
     const waves=upperAt(event.x,event.z,event.y)?this.upperWaves:this.waves;
     if(event.type==='splash'&&event.y<road(event.x,event.z,event.y)+.46)waves.impact(event.x,event.z);
@@ -601,7 +636,7 @@ export class Pier {
     if(event.type==='spawn'||event.type==='pop')this.ripples.emit(event.x,event.z,event.team,1.82,.41,false,event.y);
     if(event.type==='rush')this.ripples.emit(event.x,event.z,event.team,2.1,.56,false,event.y);
     if(event.type==='spring')this.ripples.emit(event.x,event.z,event.team,1.72,.34,false,event.y);
-    const size={pop:32,splash:5,blast:44,hit:9,spawn:14,rush:28,spring:17}[event.type]||0;
+    const size={collect:13,cash:14,snipe:16,pop:32,splash:5,blast:44,hit:9,spawn:14,rush:28,spring:17}[event.type]||0;
     for(let i=0;i<size && this.spots.length<350;i++) {
       const a=Math.random()*TAU, wide=size>20;
       const v=(.9+Math.random()*2.1)*(wide?2.45:1);
@@ -615,6 +650,18 @@ export class Pier {
   placeCamera(me, aim, dt, time) {
     const camera=this.camera;
     const x=me.x,z=me.z;
+    if(this.rule.sniper&&aim.scoped){
+      // Aiming down sights uses the exact first-person simulation ray.
+      const {yaw,pitch}=aim;
+      camera.fov=this.baseFov*.37;
+      camera.updateProjectionMatrix();
+      camera.position.set(x,me.y+SNIPER_EYE,z);
+      camera.lookAt(x+Math.sin(yaw),me.y+SNIPER_EYE+Math.tan(pitch),z-Math.cos(yaw));
+      camera.updateMatrixWorld();
+      this.playerView.set(0,0,0);
+      this.first=true;
+      return;
+    }
     // Speed changes the field of view, never the heading or reticle.
     const flight=me.grounded?0:Math.abs(me.vy)*.36;
     const boost=this.still.matches||me.dead>0?0:Math.min(8,
@@ -643,10 +690,10 @@ export class Pier {
     camera.position.set(cx,Math.max(elevation(cx,cz)+.52,this.follow.y+height+intro*5.51),cz);
     // Aim at the middle of the actual spray trajectory at its usual combat range.
     const gun=GUNS[me.gun];
-    const slope=pitch*aimScale(me.gun);
+    const slope=this.rule.sniper?pitch:pitch*aimScale(me.gun);
     const travel=[.282,.249,.285][me.gun];
-    const reach=.4+Math.cos(slope)*gun.speed*travel;
-    const targetY=this.follow.y-.18+Math.sin(slope)*gun.speed*travel+gun.loft*travel-.5*gun.gravity*travel*travel;
+    const reach=this.rule.sniper?13:.4+Math.cos(slope)*gun.speed*travel;
+    const targetY=this.rule.sniper?me.y+SNIPER_EYE+Math.tan(slope)*reach:this.follow.y-.18+Math.sin(slope)*gun.speed*travel+gun.loft*travel-.5*gun.gravity*travel*travel;
     camera.lookAt(x+fx*(reach+intro*5.),targetY+intro*.56,z+fz*(reach+intro*5.));
     camera.updateMatrixWorld();
     this.playerView.set(x,me.y+(me.diving?.24:.83),z).applyMatrix4(camera.matrixWorldInverse).negate();
@@ -658,17 +705,31 @@ export class Pier {
     this.transfer(match.paint,time);
     this.placeCamera(me,aim,dt,match.time);
     this.scenery(time,this.display.renderer,this.camera,this.display.preset===2||this.display.touch);
-    if(!this.still.matches)this.wakes.update(match.players,time);
+    this.crowd.begin();
+    const budget=this.display.preset===2||this.display.touch||this.display.autoLite;
+    this.beacons.draw(match,this.still.matches?0:time,dt);
+    if(!this.still.matches)this.wakes.update(match.players,time,this.localId);
     else this.wakes.mesh.visible=false;
     for (const p of match.players) {
-      const r=this.runners[p.id];
+      const r=this.runners[p.id],color=viewTeam(p,this.localId);
+      if(r.tag&&this.rule.goal==='bounty'){
+        const value=Math.min(5,p.streak+1);
+        if(value!==r.bounty){r.tag.rename(value+' pt');r.bounty=value;}
+      }
       const ghost=p.dead>0;
-      r.group.visible=!ghost||p.dead>.54;
+      r.group.visible=!(p.id===this.localId&&aim.scoped)&&(!ghost||p.dead>.54);
       if(!r.group.visible)continue;
       const yaw=p.id===this.localId?aim.yaw:p.yaw;
       r.group.position.set(p.x,p.y,p.z);
       r.actor.root.visible=!ghost;
-      if(r.actor.gun!==p.gun)r.actor.setGun(p.gun);
+      if(p.id!==this.localId){
+        const radius=(budget?7.6:this.display.preset===1?14.5:11.3)+(r.actor.far?-.75:.75);
+        const far=r.group.position.distanceToSquared(this.camera.position)>radius*radius;
+        r.actor.distanceModel(far);
+      }
+      if(r.actor.gun!==p.gun){
+        r.actor.setGun(p.gun);this.prepareActor(r,p.id);
+      }
       r.actor.root.rotation.y=Math.PI-yaw;
       r.actor.kick=Math.max(0,r.actor.kick-dt*8.7);
       r.actor.animate(time+p.id,p);
@@ -691,13 +752,13 @@ export class Pier {
       // Heel spray is visual only. Score changes come from the simulation.
       if(!ghost&&p.grounded&&r.fall<-5.5&&!this.still.matches){
         const force=Math.min(1,-r.fall/12);
-        this.ripples.emit(p.x,p.z,p.team,.62+force*.92,.28,true,p.y);
+        this.ripples.emit(p.x,p.z,color,.62+force*.92,.28,true,p.y);
         const waves=upperAt(p.x,p.z,p.y)?this.upperWaves:this.waves;
         waves.impact(p.x,p.z,.48+force*.52,force*.05);
         for(let j=0;j<16&&this.spots.length<390;j++){
           const angle=(j+Math.random()*.55)*TAU/16;
           const speed=force*(2+Math.random()*2.83),life=.2+Math.random()*.18;
-          this.spots.push({x:p.x,y:p.y+.17,z:p.z,team:p.team,life,max:life,
+          this.spots.push({x:p.x,y:p.y+.17,z:p.z,team:color,life,max:life,
             dx:speed*Math.cos(angle),dy:1.3+Math.random()*1.8,dz:speed*Math.sin(angle),r:.067+force*Math.random()*.075});
         }
       }
@@ -706,29 +767,32 @@ export class Pier {
         r.wake=time+(p.speed>1?.107:.42);
         const waves=upperAt(p.x,p.z,p.y)?this.upperWaves:this.waves;
         waves.impact(p.x,p.z,.49,p.speed>1?.024:.008);
-        if(p.id===this.localId)this.ripples.emit(p.x,p.z,p.team,p.speed>1?.82:.68,.43,true,p.y);
+        if(p.id===this.localId)this.ripples.emit(p.x,p.z,color,p.speed>1?.82:.68,.43,true,p.y);
       }
       if(p.rush>0&&!ghost&&time>(r.surge||0)){
         r.surge=time+.085;
         if(time>(r.fizz||0)){
           r.fizz=time+.39;
-          this.ripples.emit(p.x,p.z,p.team,1.33,.45,true,p.y);
+          this.ripples.emit(p.x,p.z,color,1.33,.45,true,p.y);
         }
-        for(let i=0;i<3;i++){
+        for(let i=0;i<3&&this.spots.length<400;i++){
           const a=Math.random()*TAU;
-          this.spots.push({x:p.x+Math.sin(a)*.59,y:p.y+.13,z:p.z+Math.cos(a)*.59,team:p.team,
+          this.spots.push({x:p.x+Math.sin(a)*.59,y:p.y+.13,z:p.z+Math.cos(a)*.59,team:color,
             life:.34,max:.34,dx:.4*Math.sin(a),dy:4+Math.random()*1.9,dz:.4*Math.cos(a),r:.086});
         }
       }
       r.foot.mesh.visible=!ghost;
       if(!ghost)r.foot.place(p,r.actor);
+      if(p.id!==this.localId)this.crowd.pose(r.actor,this.camera,budget&&this.display.preset!==1);
       if(r.tag){
         const view=this.aim.set(p.x,p.y+2.1,p.z).applyMatrix4(this.camera.matrixWorldInverse);
         r.tag.visible=!p.diving&&!ghost&&view.z<-3.6;
       }
     }
+    this.crowd.end();
     this.waves.update(dt,match.paint.grid);
     this.upperWaves.update(dt,match.paint.upper);
+    this.surge.update(dt,this.camera,this.still.matches);
     this.ripples.update(dt);
     this.splashes.update(dt);
     let n=0;
@@ -745,22 +809,22 @@ export class Pier {
     for(const shot of match.shots) {
       if(shot.bomb)this.bombs.draw(shot,time);
       else {
-        const tip=this.runners[shot.owner].actor.nozzle();
         const grip=clamp(1-(GUNS[shot.gun].life-shot.life)/.066,0,1);
+        const tip=grip>0?this.runners[shot.owner].actor.nozzle():shot;
         const x=shot.x+(tip.x-shot.x)*grip;
         const y=shot.y+(tip.y-shot.y)*grip;
         const z=shot.z+(tip.z-shot.z)*grip;
         const yaw=Math.atan2(shot.vx,shot.vz);
         const pitch=Math.atan2(shot.vy,Math.hypot(shot.vx,shot.vz));
         const length=shot.gun===2?.50:shot.gun===1?.183:.30;
-        droplet(x,y,z,.123,.127,length,shot.team,yaw,pitch);
+        droplet(x,y,z,.123,.127,length,viewTeam(match.players[shot.owner],this.localId),yaw,pitch);
         if(grip<.56){
           const tail=(1-grip)*length/Math.max(.1,Math.hypot(shot.vx,shot.vy,shot.vz));
           for(let j=1;j<=2;j++) {
             const d=(.56+j*.67)*tail;
             const r=j===1?.072:.036;
             droplet(x-shot.vx*d,y-shot.vy*d,z-shot.vz*d,r,r,length*(j===1?.72:.36),
-              shot.team,yaw,pitch,j===1?.07:.39);
+              viewTeam(match.players[shot.owner],this.localId),yaw,pitch,j===1?.07:.39);
           }
         }
       }
@@ -782,9 +846,11 @@ export class Pier {
   dispose() {
     // Mascot geometry and its shared materials live for the lifetime of the application.
     for(const r of this.runners)r.group.remove(r.actor.root);
+    this.crowd.dispose();
     for(const material of this.foreground.values())material.dispose();
     this.drops.dispose();
     this.waves.dispose();this.upperWaves.dispose();
+    this.surge.dispose();
     this.splashes.spray.dispose();
     this.sun.shadow.dispose();
     this.scene.traverse(o=>{

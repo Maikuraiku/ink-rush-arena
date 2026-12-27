@@ -76,6 +76,12 @@ export class Display {
   }
   draw(scene,camera) {
     this.renderer.info.reset();
+    // Update the sun's shadow map at most 30 times per second on touch.
+    // Movement, aiming, particles and the visible animation keep full cadence.
+    const sun=this.renderer.shadowMap,now=performance.now();
+    const budget=!this.preset&&!scene.userData.lobby&&(this.touch||this.autoLite);
+    sun.autoUpdate=!budget||this.lightScene!==scene||now-(this.shadowTime||0)>=32;
+    if(sun.autoUpdate){this.shadowTime=now;this.lightScene=scene;}
     const effects=this.preset===1 || (!this.preset && !this.touch && (scene.userData.lobby || !this.autoLite));
     if(effects) {
       this.lens??=new Lens(this.renderer);
@@ -83,6 +89,7 @@ export class Display {
     } else {
       this.renderer.render(scene,camera);
     }
+    sun.autoUpdate=true;
   }
 }
 
@@ -265,6 +272,7 @@ export async function studio(display) {
       resize();
     },
     dressing(value) { dressing=value;target=-.34+Math.PI*2*Math.round(target/(2*Math.PI));resize(); },
+    setSuit(value) { if(value!==actor.suit){actor.setSuit(value);action=last;} },
     setHat(value) { if(value!==(actor.hat||0)){actor.setHat(value);action=last;resize();} },
     setGun(value) { if(value!==actor.gun){actor.setGun(value);action=last;} },
     setStage(value) {

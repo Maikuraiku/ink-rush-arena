@@ -1,29 +1,29 @@
 import * as T from '../vendor/three.module.js';
 import { hash } from './court.js';
-import { photograph,solarHeading } from './radiance.js';
+import { skySample,solarHeading } from './radiance.js';
 
 const uniforms=()=>({
   sky:{value:null}, turn:{value:0}, night:{value:0}, dusk:{value:0}, clock:{value:0}
 });
 
 // Both passes use exactly the same radiance at the far edge of the water.
-// Shift the photographed shoreline just below eye level; the moving water
+// Shift the modelled shoreline just below eye level; the moving water
 // fades into it in world metres, including at oblique camera headings.
 const shoreLight=`
-  ${photograph}
+  ${skySample}
   uniform float night;
   uniform float dusk;
-  float eyeHeight(){return .003+.003*dusk+.057*night;}
+  float eyeHeight(){return .006;}
   vec3 distantCoast(vec3 d) {
     vec3 source=d;
     source.y+=eyeHeight();
     vec3 c=portSample(source,0.)*mix(.93,.42,night);
-    vec3 sunset=normalize(vec3(sin((${solarHeading[1]}-.25-turn)*6.2831853),.071,-cos((.666-.25-turn)*6.2831853)));
+    vec3 sunset=normalize(vec3(sin((${solarHeading[1]}-.25-turn)*6.2831853),.085,-cos((${solarHeading[1]}-.25-turn)*6.2831853)));
     float cosine=max(0.,dot(d,sunset));
     c+=dusk*(vec3(2.,1.16,.49)*pow(cosine,3400.)+vec3(.16,.060,.017)*pow(cosine,150.));
     vec3 haze=mix(vec3(.37,.49,.62),vec3(.75,.44,.28),dusk);
     haze=mix(haze,vec3(.036,.059,.115),night);
-    return mix(c,haze,.073*(1.-smoothstep(-.005,.097,d.y)));
+    return mix(c,haze,.045*(1.-smoothstep(-.005,.097,d.y)));
   }
 `;
 
@@ -165,7 +165,7 @@ export function waterPlane(lobby) {
         deep*=.81+.32*curl.y+.43*dot(n,vec3(-.4,.32,.87));
         vec3 water=mix(deep,reflected,min(.985,.082+fresnel*.94));
         float az=(mix(${solarHeading[0]},${solarHeading[1]},dusk)-.25-turn)*6.2831853;
-        vec3 sun=normalize(vec3(sin(az),mix(1.054,.073,dusk),-cos(az)));
+        vec3 sun=normalize(vec3(sin(az),mix(1.04,.085,dusk),-cos(az)));
         float fire=max(0.,dot(sun,ray));
         water+=mix(vec3(1.),vec3(1.,.56,.24),dusk)*(1.-night)*
           (.14*pow(fire,270.)+4.5*pow(fire,1780.));

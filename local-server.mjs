@@ -1,4 +1,6 @@
 // Optional LAN server. GitHub Pages uses the browser's WebRTC transport instead.
+import { teamSize, seats } from './public/src/squads.js';
+import { modeId } from './public/src/rules.js';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -73,18 +75,24 @@ async function relay(req, res, url) {
   }
   let data;
   try { data = JSON.parse(Buffer.concat(chunks).toString()); } catch { return reply(res, 400, {}); }
-  if (data?.action === 'open' || data?.action === 'join') {
+  if (['open','join','match'].includes(data?.action)) {
     let code = String(data.code || '').toUpperCase();
-    if (data.action === 'open') {
+    const quick=data.action==='match',size=teamSize(data.teamSize),mode=modeId(data.mode);
+    if(quick){
+      const found=[...rooms.entries()].find(([,room])=>
+        room.quick&&!room.locked&&room.mode===mode&&room.size===size&&room.length<room.size*2);
+      code=found?.[0]||'';
+    }
+    if (data.action === 'open'||quick&&!code) {
       if (rooms.size >= 120) return reply(res, 503, { error:'ルームが混み合っています。' });
       do { code = Array.from({length:6}, () => alphabet[randomInt(alphabet.length)]).join(''); } while (rooms.has(code));
-      rooms.set(code, []);
+      rooms.set(code, Object.assign([],{size,quick,mode}));
     }
     const room = rooms.get(code);
-    if (!room) return reply(res, 404, {error:'ルームが見つかりません。コードを確認してください。'});
+    if (!room||room.quick!==quick) return reply(res, 404, {error:'ルームが見つかりません。コードを確認してください。'});
     if (room.locked) return reply(res, 409, {error:'対戦中です。次の試合までお待ちください。'});
-    if (room.length >= 4) return reply(res, 409, {error:'このルームは満員です。'});
-    const seat=[0,1,2,3].find(n=>room.every(member=>member.seat!==n));
+    if (room.length >= room.size*2) return reply(res, 409, {error:'このルームは満員です。'});
+    const seat=seats(room.size*2).find(n=>room.every(member=>member.seat!==n));
     const token = randomBytes(24).toString('hex');
     const member = { code, seat, token, seen:Date.now(), pending:[], stream:null };
     clients.set(token, member);
@@ -92,7 +100,7 @@ async function relay(req, res, url) {
     if (seat!==0) notify(room[0], {action:'joined',from:seat});
     const lanHost=host==='0.0.0.0' && ['127.0.0.1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
       ? localAddresses()[0] : undefined;
-    return reply(res, 200, {code, token, seat, lanHost});
+    return reply(res, 200, {code, token, seat, lanHost, teamSize:room.size, mode:room.mode});
   }
   const member = clients.get(data?.key);
   // A final input and the unload beacon can be in flight when the host leaves.

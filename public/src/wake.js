@@ -7,10 +7,10 @@ const sideOffsets=[-1,1];
 // A pair of tapered wakes follows each runner's actual trajectory. The
 // samples are in world space, so turning the camera never moves the trail.
 export class Wakes {
-  constructor(scene){
-    this.tracks=Array.from({length:4},()=>[]);
+  constructor(scene,count=4){
+    this.tracks=Array.from({length:count},()=>[]);
     const g=new T.BufferGeometry();
-    const max=4*2*(SAMPLES-1)*6;
+    const max=count*2*(SAMPLES-1)*6;
     this.xyz=new T.BufferAttribute(new Float32Array(max*3),3).setUsage(T.DynamicDrawUsage);
     this.style=new T.BufferAttribute(new Float32Array(max*3),3).setUsage(T.DynamicDrawUsage);
     g.setAttribute('position',this.xyz);
@@ -43,7 +43,7 @@ export class Wakes {
     this.mesh.visible=false;
     scene.add(this.mesh);
   }
-  update(players,time) {
+  update(players,time,localId=0) {
     let count=0;
     const vertex=(q,side,edge,team)=>{
       const f=clamp(1-(time-q.time)/LIFE,0,1);
@@ -55,6 +55,7 @@ export class Wakes {
       this.style.setXYZ(count++,edge,f*f,team);
     };
     for(const p of players){
+      const color=p.individual?Number(p.id!==localId):p.team;
       const track=this.tracks[p.id],last=track.at(-1);
       if(p.dead>0||last&&Math.hypot(p.x-last.x,p.y-last.y,p.z-last.z)>3.4)track.length=0;
       while(track.length&&track[0].time<time-LIFE)track.shift();
@@ -68,8 +69,8 @@ export class Wakes {
       }
       for(let i=1;i<track.length;i++)for(const side of sideOffsets){
         const prev=track[i-1],next=track[i];
-        vertex(prev,side,-1,p.team);vertex(next,side,-1,p.team);vertex(prev,side,1,p.team);
-        vertex(prev,side,1,p.team);vertex(next,side,-1,p.team);vertex(next,side,1,p.team);
+        vertex(prev,side,-1,color);vertex(next,side,-1,color);vertex(prev,side,1,color);
+        vertex(prev,side,1,color);vertex(next,side,-1,color);vertex(next,side,1,color);
       }
     }
     this.mesh.visible=count>0;

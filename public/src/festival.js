@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.js';
 import { hash } from './court.js';
 import { surfaces } from './radiance.js';
 import { dockyard } from './dockyard.js';
+import { waterbus } from './waterbus.js';
 
 const black='#181f24', white='#e2e3df', steel='#909b9e', orange='#e46724', rope='#c1af8d';
 const TAU=Math.PI*2;
@@ -193,6 +194,7 @@ export function marina(scene,Toys,lobby){
   if(lobby)jetty(scene,Toys);
   const lamps=lobby?null:stadium(scene,Toys);
   const quay=lobby?null:dockyard(scene,Toys);
+  const liner=waterbus(scene,Toys,lobby);
   const spots=lobby?[[-7.3,-15,.43,1.04],[6.7,-24,-.7,.9],[-16,-30,1.15,.86]]:
     [[-14.2,-38,.5,1.06],[16,37,-.28,1.21],[26,-7,.97,.81],[-22,9,-1.27,1]];
   const fleet=spots.map(([x,z,angle,size],i)=>{
@@ -205,12 +207,14 @@ export function marina(scene,Toys,lobby){
   });
   return {
     tick(t){
+      liner.tick(t);
       for(const {boat,angle,x,z,seed} of fleet){
         boat.position.set(x+.127*Math.sin(t*.13+seed),(lobby?-.74:-1.54)+.074*Math.sin(1.42*t+seed),z+.122*Math.cos(t*.27+seed));
         boat.rotation.set(.039*Math.sin(t*1.06+seed),angle+.042*Math.sin(t*.31+seed),.014*Math.cos(t*1.63+seed),'YXZ');
       }
     },
     setTime(i){
+      liner.setTime(i);
       quay?.(i);
       lamps?.(i);
     }

@@ -1,68 +1,41 @@
 import * as T from '../vendor/three.module.js';
-import { PALETTE, clamp } from './court.js';
-import { Toys } from './scenery.js';
+import { clamp } from './court.js';
 import { weatherShader } from './radiance.js';
-import { HATS,hatId } from './wardrobe.js';
+import { HATS,hatId,OUTFITS,suitId } from './wardrobe.js';
 
 const palettes = [
   { Soda: '#00b5aa', DeepSoda: '#026476', Foam: '#a6ffeb' },
   { Soda: '#ed4160', DeepSoda: '#ab243f', Foam: '#ffd0c2' }
 ];
 
-let template,hats;
+let template,hats,clothes;
+const distanceMeshes=new WeakMap();
 const materials = [new Map(), new Map()];
-const kits = new Map();
-function attachment(gun,team) {
-  const key=gun*2+team;
-  if(kits.has(key))return kits.get(key).clone();
-  const t=new Toys(),cream='#f4f0df',dark='#192931',body=PALETTE[team];
-  const metal='#c3cfd1',gold='#e69d26',rubber='#11171b';
-  const band=(color,z,d,length,x=0,y=0)=>t.add('drum',color,x,y,z,d,length,d,Math.PI/2);
-  if(gun===1) {
-    t.add('round',cream,0,0,0,.79,.365,.23);
-    t.add('round',dark,0,0,.088,.765,.316,.105);
-    t.add('round',body,0,0,.135,.738,.292,.111);
-    t.add('strip',dark,0,0,.19,.713,.219,.031);
-    for(let i=-2;i<=2;i++) {
-      const x=i*.137;
-      band(metal,.22,.124,.043,x);
-      band(gold,.251,.115,.029,x);
-      band(rubber,.267,.078,.012,x);
-      band(body,.274,.038,.003,x);
-      for(const j of [-1,1])t.add('hex',metal,x,.129*j,.193,.024,.013,.024,Math.PI/2);
-    }
-    t.add('strip',metal,0,.176,.05,.52,.046,.093);
-    t.add('strip',gold,0,.189,.065,.374,.037,.092);
-  } else {
-    band(dark,.224,.236,.65);
-    band(cream,.192,.262,.40);
-    band(metal,-.02,.285,.036);
-    for(let j=0;j<3;j++){
-      band(gold,.147+j*.077,.276,.047);
-      band(metal,.147+j*.077,.279,.008);
-    }
-    band(dark,.403,.323,.072);
-    band(body,.49,.31,.16);
-    band(metal,.568,.316,.026);
-    band(dark,.597,.277,.032);
-    band(gold,.616,.203,.029);
-    band(rubber,.634,.143,.012);
-    band(body,.642,.074,.004);
-    for(let i=0;i<10;i++){
-      const a=i*Math.PI*.2;
-      t.add('box',dark,Math.sin(a)*.16,Math.cos(a)*.16,.41,.038,.025,.085,0,0,-a);
-    }
-    t.add('round',dark,0,.176,-.21,.096,.126,.14);
-    band(gold,-.18,.161,.315,0,.28);
-    band(dark,-.014,.146,.035,0,.28);
-    band('#214e59',.006,.103,.01,0,.28);
-  }
-  const part=t.build();
-  part.material.roughness=.29;
-  part.material.metalness=.39;
-  kits.set(key,part);
-  return part.clone();
+const tools=Object.create(null);
+// The live helmet has its own material per team. The scene shares all other
+// geometry and finishes, including a full meter on spectators' helmets.
+const meters=new WeakMap();
+function metered(material){
+  if(meters.has(material))return meters.get(material);
+  const copy=material.clone();
+  const tank={value:1};
+  copy.onBeforeCompile=shader=>{paintwork(shader);shader.uniforms.charge=tank;};
+  copy.customProgramCacheKey=()=>material.customProgramCacheKey()+'/charge';
+  const entry={copy,tank};
+  meters.set(material,entry);
+  return entry;
 }
+
+function nozzlePiece(gun,team){
+  const index=gun===1?'Shower':'Jet',near=tools[index],far=tools[index+'Far'];
+  const part=near.clone();
+  part.geometry=teamMeshes.get(near.geometry)[team];
+  distanceMeshes.set(part.geometry,teamMeshes.get(far.geometry)[team]);
+  part.material=finish(near.material,team);
+  part.castShadow=part.receiveShadow=true;
+  return part;
+}
+
 // Keep Blender's material slots editable in the source file. At run time
 // pack the enamel into one vertex-coloured mesh per joint. Both teams share
 // the positions, normals and indices, including the baked crevice shading.
@@ -72,7 +45,8 @@ function packEnamel(root) {
   const material = new T.MeshStandardMaterial({vertexColors:true,roughness:.34});
   material.name = 'Glaze';
   for (const joint of root.children) {
-    const shells = joint.children.filter(child => child.isMesh && !keep.has(child.material.name));
+    const shells = joint.children.filter(child => child.isMesh && !keep.has(child.material.name) &&
+      !(joint.name==='Coat'&&child.material.name==='Canvas'));
     if (!shells.length) continue;
     const g = T.mergeGeometries(shells.map(child => child.geometry));
     const shade = g.getAttribute('color');
@@ -91,7 +65,8 @@ function packEnamel(root) {
         const rgb = enamel ? new T.Color(enamel) : child.material.color;
         const end = i+child.geometry.getAttribute('position').count;
         const mat=child.material;
-        const type=mat.name==='Canvas'?255:(mat.roughness>.49||mat.metalness>.45?128:0);
+        const type=mat.name==='ChargeCells'?196:mat.name==='Optic'?160:
+          mat.name==='Canvas'?255:(mat.roughness>.49||mat.metalness>.45?128:0);
         for (;i<end;i++) {
           if(!team){
             profile[i*3]=Math.round(255*mat.roughness);
@@ -116,12 +91,41 @@ function packEnamel(root) {
 }
 
 export async function loadMochi() {
-  const url = new URL('../assets/mochi.glb?v=quay1', import.meta.url);
+  const url = new URL('../assets/mochi.glb?v=aster1', import.meta.url);
   const hatUrl=new URL('../assets/hats.glb', import.meta.url);
   const loader=new T.GLTFLoader();
-  const [body,styles]=await Promise.all([loader.loadAsync(url.href),loader.loadAsync(hatUrl.href)]);
+  const lowUrl=new URL('../assets/mochi-distance.glb?v=aster1',import.meta.url);
+  const suitUrl=new URL('../assets/outfits.glb',import.meta.url);
+  const partsUrl=new URL('../assets/nozzles.glb',import.meta.url);
+  const [body,styles,far,garments,nozzles]=await Promise.all([loader.loadAsync(url.href),loader.loadAsync(hatUrl.href),
+    loader.loadAsync(lowUrl.href).catch(()=>null),loader.loadAsync(suitUrl.href),loader.loadAsync(partsUrl.href)]);
+  packEnamel(nozzles.scene);
+  for(const name of ['Shower','Jet','ShowerFar','JetFar']){
+    const group=nozzles.scene.getObjectByName(name);
+    const piece=group?.children.find(el=>el.material?.name==='Glaze');
+    if(!piece)throw new Error('Missing nozzle attachment: '+name);
+    tools[name]=piece;
+  }
   template=body.scene;
   packEnamel(template);
+  // Swap only vertex buffers, preserving all animations, shaders and hats.
+  if(far){
+    packEnamel(far.scene);
+    for(const joint of template.children){
+      const low=far.scene.getObjectByName(joint.name);
+      for(const mesh of joint.children){
+        const alt=low?.children.find(part=>part.material.name===mesh.material.name);
+        if(!alt)continue;
+        const near=teamMeshes.get(mesh.geometry)||[mesh.geometry];
+        const distant=teamMeshes.get(alt.geometry)||[alt.geometry];
+        near.forEach((g,i)=>distanceMeshes.set(g,distant[i]));
+      }
+    }
+  }
+  packEnamel(garments.scene);
+  clothes=OUTFITS.map(({key})=>key?garments.scene.getObjectByName(key):null);
+  if(clothes.slice(1).some(item=>!item))throw new Error('Missing outfit');
+  packEnamel(styles.scene);
   hats=HATS.map(({key})=>key?styles.scene.getObjectByName(key):null);
   if(hats.slice(1).some(hat=>!hat))throw new Error('Missing wearable');
   for (const child of template.children) {
@@ -133,10 +137,11 @@ export async function loadMochi() {
 // extra lobe is the transparent varnish above the coloured base coat.
 function paintwork(shader){
   weatherShader(shader,true);
+  shader.uniforms.charge={value:1};
   shader.vertexShader='attribute vec3 finishData; varying vec3 varnish;\n'+shader.vertexShader
     .replace('#include <begin_vertex>',`#include <begin_vertex>
       varnish=finishData;`);
-  shader.fragmentShader='varying vec3 varnish;\n'+shader.fragmentShader;
+  shader.fragmentShader='uniform float charge; varying vec3 varnish;\n'+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
     float wear=clamp((dirt.g-.264)*5.,0.,1.);
@@ -157,6 +162,19 @@ function paintwork(shader){
       float dielectric=(.044+.66*edge)*lacquer;
       outgoingLight=mix(outgoingLight,highlight,dielectric);
     #endif
+    // Both effects are tagged in the same packed material table as enamel.
+    // Use the reflected view angle for the coated binocular lenses.
+    if(varnish.b>.57&&varnish.b<.69){
+      float film=.5+.5*cos(15.*cosA+buildPoint.x*13.);
+      outgoingLight+=mix(vec3(.014,.22,.26),vec3(.2,.027,.235),film)*(.6+.68*edge);
+    }else if(varnish.b>.72&&varnish.b<.83){
+      // Eight lenses wrap around the back of the helmet. The charge drops
+      // towards the left side of the screen, independently of camera yaw.
+      float slot=clamp(floor((.172-buildPoint.x)/.043),0.,7.);
+      float lit=smoothstep(slot,slot+.37,charge*8.);
+      vec3 light=charge>.25?vec3(.15,1.62,1.24):vec3(2.7,.40,.03);
+      outgoingLight=outgoingLight*.14+mix(vec3(.007,.024,.036),light,lit);
+    }
     #include <opaque_fragment>
   `);
 }
@@ -218,7 +236,8 @@ function finish(material, team) {
 }
 
 export class Mochi {
-  constructor(team = 0) {
+  constructor(team = 0, local = false) {
+    this.local=local;
     this.root = new T.Group();
     this.puppet = template.clone(true);
     this.root.add(this.puppet);
@@ -243,19 +262,38 @@ export class Mochi {
     this.gunTip = new T.Vector3();
   }
 
+  distanceModel(far){
+    if(this.far===far)return;
+    this.far=far;
+    if(this.extra)this.extra.geometry=far?this.tipFar:this.tipNear;
+    for(const part of this.lods)part.node.geometry=far?part.far:part.near;
+  }
+
   setTeam(team) {
+    if(this.far)this.distanceModel(false);
+    this.far=false;
+    this.lods=[];
     const previous=this.gun||0;
     this.extra?.removeFromParent();
     this.accessory?.removeFromParent();
+    this.garment?.removeFromParent();
     this.team = team;
     this.puppet.traverse(node => {
       if (!node.isMesh) return;
       const variants = teamMeshes.get(node.geometry);
       if (variants) node.geometry = variants[team];
+      const far=distanceMeshes.get(node.geometry);
+      if(far)this.lods.push({node,near:node.geometry,far});
       node.material = finish(node.userData.base, team);
+      if(this.local&&node.parent===this.parts.Helmet&&node.material.name==='Glaze'){
+        const {tank,copy}=metered(node.material);
+        this.meter=tank;
+        node.material=copy;
+      }
     });
     this.setGun(previous);
     if(this.accessory)this.parts.Helmet.add(this.accessory);
+    this.setSuit(this.suit);
   }
 
   setHat(value) {
@@ -268,13 +306,33 @@ export class Mochi {
     this.parts.Helmet.add(this.accessory);
   }
 
+  setSuit(value){
+    this.garment?.removeFromParent();
+    this.suit=suitId(value);
+    for(const part of this.parts.Coat.children)if(part.material?.name==='Canvas')part.visible=!this.suit;
+    this.garment=clothes[this.suit]?.clone(true);
+    if(!this.garment)return;
+    this.garment.position.copy(this.home.Coat).negate();
+    this.garment.traverse(node=>{
+      if(!node.isMesh)return;
+      const variants=teamMeshes.get(node.geometry);
+      if(variants)node.geometry=variants[this.team];
+      node.castShadow=node.receiveShadow=true;
+      node.material=finish(node.material,this.team);
+    });
+    this.parts.Coat.add(this.garment);
+  }
+
   setGun(gun) {
     this.extra?.removeFromParent();
     this.gun=gun;
     this.extra=null;
     if(!gun)return;
     const p=this.home.Blaster;
-    this.extra=attachment(gun,this.team);
+    this.extra=nozzlePiece(gun,this.team);
+    this.tipNear=this.extra.geometry;
+    this.tipFar=distanceMeshes.get(this.tipNear);
+    if(this.far)this.extra.geometry=this.tipFar;
     this.extra.position.set(-.612-p.x,.836-p.y,.949-p.z);
     this.parts.Blaster.add(this.extra);
   }
@@ -282,6 +340,7 @@ export class Mochi {
   animate(time, motion = {}) {
     const { BootL, BootR, Helmet, Paw, Blaster, Eyes } = this.parts;
     const { step = 0, speed = 0, grounded = true, pitch = 0, idle = false, diving = false } = motion;
+    if(this.meter)this.meter.value=motion.rush?1:clamp((motion.ink??100)/100,0,1);
     this.puppet.visible = !diving;
     if (diving) return;
     const walk = Math.min(1, speed / 3);
@@ -318,6 +377,7 @@ export class Mochi {
     Paw.position.z = this.home.Paw.z + (idle ? .155*wave : 0);
     Blaster.rotation.x = idle ? -.105 + bob * .045 : -clamp(pitch, -.48, .62) - this.kick * .26;
     Blaster.position.z = this.home.Blaster.z - this.kick * .11;
+    if(this.extra)this.extra.position.z=.949-this.home.Blaster.z-this.kick*(this.gun===1?.036:.078);
   }
 
   followSlope(dx,dz) {
@@ -333,6 +393,6 @@ export class Mochi {
 
   nozzle() {
     const p = this.home.Blaster;
-    return this.parts.Blaster.localToWorld(this.gunTip.set(-.612 - p.x, .836 - p.y, [.978,1.21,1.594][this.gun]-p.z));
+    return this.parts.Blaster.localToWorld(this.gunTip.set(-.612 - p.x, .836 - p.y, [.995,1.245,1.631][this.gun]-p.z));
   }
 }

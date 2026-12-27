@@ -3,6 +3,9 @@ import {
   deckAt,deckHeight,elevation,springs,SPRING_RADIUS
 } from './court.js';
 
+import { owner } from './rules.js';
+import { botGoal } from './goals.js';
+
 // Two one-metre navigation grids share the same world positions. Edges
 // represent walking a slope, dropping off a ledge, or using a launch pad.
 const area=WIDTH*LENGTH;
@@ -78,15 +81,21 @@ function waypoint(from,target) {
   return nodes[best];
 }
 function destination(match,actor){
-  const team=actor.team;
+  const team=owner(actor);
   let chosen,best=-Infinity;
   for(let i=0;i<36;i++){
     const p=nodes[available[Math.floor(Math.random()*available.length)]];
     const range=Math.hypot(actor.x-p.x,actor.z-p.z,actor.y-p.y);
     if(range<3)continue;
     const owner=match.paint.at(p.x,p.z,p.y);
-    const enemyBase=p.z*(team===0?-1:1)>15.5;
-    const score=(owner===team?-5:owner<0?2:4)+Math.random()*3-range*.19-(enemyBase?5:0)+(p.upper?.72:0);
+    const enemyBase=!actor.individual&&p.z*(team===0?-1:1)>15.5;
+    let crowd=0;
+    if(!actor.individual&&match.teamSize>2)for(const ally of match.players){
+      if(ally.team!==team||ally===actor||ally.dead>0)continue;
+      const q=ally.bot?ally.mind.goal:ally;
+      if((p.x-q.x)**2+(p.z-q.z)**2+(p.y-(q.y??ally.y))**2<12)crowd+=2.8;
+    }
+    const score=-crowd+(owner===team?-5:owner<0?2:4)+Math.random()*3-range*.19-(enemyBase?5:0)+(p.upper?.72:0);
     if(score>best){chosen=p;best=score;}
   }
   return chosen||closest(actor);
@@ -98,10 +107,23 @@ export function botInput(match, actor, dt) {
   mind.routeTime -= dt;
   mind.thinkTime -= dt;
   mind.goalTime -= dt;
-  if(stage===1&&actor.id%2===1&&mind.raid!==actor.respawnSerial){
+  const lane=actor.id%match.teamSize;
+  if(mind.objectiveTime===undefined||mind.objectiveTime<=match.time){
+    mind.objectiveTime=match.time+.45+Math.random()*.22;
+    const focus=botGoal(match,actor);
+    mind.hold=!!focus;
+    if(focus){
+      mind.goal=focus;
+      mind.goalTime=1.1;
+      mind.routeTime=0;
+    }
+  }
+  if(!mind.hold&&!actor.individual&&stage===1&&(lane===1||lane===2)&&mind.raid!==actor.respawnSerial){
     const s=actor.team?-1:1;
     mind.raid=actor.respawnSerial;
-    mind.goal=nodes[area+tile(s*4.5,s*4.5)];
+    // The railing blocks the mirror of the right lane. Pick a walkable
+    // node at the head of each ramp instead of assuming a free grid cell.
+    mind.goal=closest({x:s*(lane===1?4.5:-5.5),y:4.05,z:s*4.5});
     mind.goalTime=10.5;mind.routeTime=0;
   }
   if(!mind.mark||Math.hypot(mind.mark.x-actor.x,mind.mark.z-actor.z)>.38){
@@ -111,7 +133,7 @@ export function botInput(match, actor, dt) {
     mind.goalTime=mind.routeTime=0;
     mind.still=0;
   }
-  if (mind.goalTime <= 0 || Math.hypot(mind.goal.x-actor.x,mind.goal.z-actor.z,(mind.goal.y??actor.y)-actor.y)<1.1) {
+  if (!mind.hold&&(mind.goalTime <= 0 || Math.hypot(mind.goal.x-actor.x,mind.goal.z-actor.z,(mind.goal.y??actor.y)-actor.y)<1.1)) {
     mind.goal = destination(match, actor);
     mind.goalTime=(mind.goal.upper?7.5:4)+Math.random()*2.6;
     mind.routeTime = 0;
@@ -119,14 +141,15 @@ export function botInput(match, actor, dt) {
   if (mind.thinkTime <= 0) {
     mind.thinkTime = [.45,.21,.105][level] + Math.random() * .19;
     mind.enemy = null;
-    let nearest = actor.gun===1?6.5:[7.4,9.8,11.7][level];
+    let nearest = match.rule.sniper?[15,23,34][level]:match.rule.bombs?10:actor.gun===1?6.5:[7.4,9.8,11.7][level];
     for (const other of match.players) {
-      if (actor.team === other.team || other.dead > 0 || other.shield > 0) continue;
+      if (owner(actor) === owner(other) || other.dead > 0 || other.shield > 0) continue;
       const dist = Math.hypot(other.x - actor.x, other.z - actor.z);
-      if (dist > nearest || (other.diving && dist > 3.3)) continue;
+      const priority=match.rule.goal==='bounty'?dist/(1+Math.min(other.streak,4)*.14):dist;
+      if (priority > nearest || (other.diving && dist > 3.3)) continue;
       if (occluded(actor.x, actor.y + .91, actor.z, other.x, other.y + .75, other.z)) continue;
       mind.enemy = other;
-      nearest = dist;
+      nearest = priority;
     }
   }
   const launched=!actor.grounded&&actor.onPad&&stage===2;
@@ -140,29 +163,31 @@ export function botInput(match, actor, dt) {
     mind.next=mind.air||waypoint(actor,mind.goal);
   }
   if(launched&&mind.air)mind.next=mind.air;
-  const enemy=mind.enemy;
+  const enemy=mind.enemy?.dead<=0&&mind.enemy.shield<=0?mind.enemy:null;
   const dx = mind.next.x - actor.x, dz = mind.next.z - actor.z;
   const distance = Math.hypot(dx, dz) || 1;
   const sweep = Math.sin(match.time * 2.2 + actor.id * 3);
   const desired = enemy
-    ? Math.atan2(enemy.x - actor.x, actor.z - enemy.z) + sweep * [.198,.112,.064][level]
+    ? Math.atan2(enemy.x - actor.x, actor.z - enemy.z) + sweep * (match.rule.sniper?.02:[.198,.112,.064][level])
     : Math.atan2(dx, -dz) + sweep * .49;
   const turn=dt*[3.1,4.3,6.8][level];
   const yaw = actor.yaw + clamp(angleDiff(actor.yaw, desired), -turn, turn);
-  if (actor.ink < 12) mind.refilling = true;
+  if (!match.rule.sniper&&!match.rule.bombs&&actor.ink < 12) mind.refilling = true;
   if (actor.ink > 68) mind.refilling = false;
-  const own = match.paint.at(actor.x,actor.z,actor.y) === actor.team;
+  const own = match.paint.at(actor.x,actor.z,actor.y) === owner(actor);
   const dive = mind.refilling && own;
-  const pace=launched?1:[.68,.80,.94][level];
-  const aim=enemy?Math.atan2(enemy.y-actor.y-.03,Math.hypot(enemy.x-actor.x,enemy.z-actor.z)):
+  const holding=mind.hold&&Math.hypot(mind.goal.x-actor.x,mind.goal.z-actor.z,mind.goal.y-actor.y)<.88;
+  const pace=holding?0:launched?1:[.68,.80,.94][level];
+  const aim=enemy&&match.rule.bombs?clamp((Math.hypot(enemy.x-actor.x,enemy.z-actor.z)-6)*.071-.06+(enemy.y-actor.y)*.083,-.48,.36):enemy?Math.atan2(enemy.y-actor.y-.03,Math.hypot(enemy.x-actor.x,enemy.z-actor.z)):
     clamp(((mind.next.y??actor.y)-actor.y)*.52-.17,-.57,.26);
-  const aligned = Math.abs(angleDiff(yaw, desired)) < .55;
+  const aligned = Math.abs(angleDiff(yaw, desired)) < (match.rule.sniper?.035:.55);
+  const permitted=!match.rule.sniper||!!enemy&&Math.abs(aim)<.66;
   return {
     x: dx / distance * pace, z: dz / distance * pace,
     yaw, pitch: aim, dive,
-    shoot: !mind.refilling && aligned && Math.sin(match.time * 2.8 + actor.id) > [-.33,-.69,-.94][level],
-    bomb: Boolean(enemy && aligned && actor.cooldown <= 0 && Math.random() < [.003,.007,.017][level]),
+    shoot: permitted && !mind.refilling && aligned && Math.sin(match.time * 2.8 + actor.id) > [-.33,-.69,-.94][level],
+    bomb: !match.rule.sniper&&Boolean(enemy && aligned && actor.cooldown <= 0 && Math.random() < [.003,.007,.017][level]),
     rush: actor.charge>=100&&Boolean(enemy||actor.ink<34),
-    jump: actor.grounded&&!dive&&!actor.onPad&&(mind.still>.39||Boolean(level===2&&enemy&&Math.random()<.009))
+    jump: !holding&&actor.grounded&&!dive&&!actor.onPad&&(mind.still>.39||Boolean(level===2&&enemy&&Math.random()<.009))
   };
 }

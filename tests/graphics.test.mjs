@@ -69,8 +69,8 @@ test('floor splashes use the bank normal and do not leave wall decals',()=>{
 
 test('the packed skies and paired surface maps match the shader projections',async()=>{
   const sizes=[
-    [['harbour','bund','evening'],8192,1024],
-    [['harbour-mobile','bund-mobile','evening-mobile'],4096,512],
+    [['aster-day','aster-night','aster-sunset'],8192,1024],
+    [['aster-day-mobile','aster-night-mobile','aster-sunset-mobile'],4096,512],
     [['apron','apron-surface'],1536,1536],
     [['timber','timber-surface','salt'],1024,1024]
   ];

@@ -70,3 +70,31 @@ test('four LAN seats, lock while playing, open on rematch and clean close',async
   assert.equal((await join()).status,404);
   assert.equal((await request({key:clients[0].token,action:'leave'})).status,200);
 });
+
+test('eight and twelve person LAN rooms validate capacity and reuse the actual freed seat',async()=>{
+  for(const size of [4,6]){
+    const host=await request({action:'open',teamSize:size});
+    assert.equal(host.teamSize,size);
+    const join=()=>request({action:'join',code:host.code,teamSize:2});
+    const guests=await Promise.all(Array.from({length:size*2-1},join));
+    assert(guests.every(g=>g.seat>0&&g.teamSize===size));
+    assert.equal(new Set(guests.map(g=>g.seat)).size,2*size-1);
+    assert.equal((await join()).status,409);
+    const last=guests.find(g=>g.seat===2*size-1);
+    await request({key:host.token,packet:{type:'start'}});
+    await request({key:last.token,action:'leave'});
+    assert.equal((await join()).status,409);
+    await request({key:host.token,packet:{type:'again'}});
+    assert.equal((await join()).seat,last.seat);
+    await request({key:host.token,action:'leave'});
+    assert.equal((await join()).status,404);
+  }
+});
+
+test('automatic matches segregate individual, team, and one-shot sessions',async()=>{
+  const queue=mode=>request({action:'match',mode,teamSize:4});
+  const a=await queue(4),b=await queue(1),c=await queue(10),d=await queue(4);
+  assert.equal(a.code,d.code);assert.equal(d.mode,4);
+  assert.equal(new Set([a.code,b.code,c.code]).size,3);
+  assert.equal(b.mode,1);assert.equal(c.mode,10);
+});
