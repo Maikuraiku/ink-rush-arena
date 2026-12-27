@@ -13,7 +13,7 @@ const modal = $('modal'), home = $('home'), panel = $('panel');
 const padReader=new StandardPad();
 let touch = matchMedia('(pointer: coarse)').matches;
 let display, showroom, gameplay, room;
-let settings={stage:0,difficulty:1,gun:0,hat:0,sensitivity:1};
+let settings={stage:0,difficulty:1,gun:0,hat:0,sensitivity:1,graphics:0};
 let matchSettings={},loadout=[0,0,0,0],outfits=[0,0,0,0];
 let team=0, hostTeam=0, dialog='', lastFrame=0, session=0, gameModule;
 let runtimeFailure=false;
@@ -41,6 +41,7 @@ function teamUI(next, animate = true) {
 function syncSettings() {
   $('current-stage').textContent=COURTS[settings.stage];
   $('current-gun').textContent=GUNS[settings.gun].name;
+  display.setGraphics(settings.graphics);
   showroom.setGun(settings.gun);
   showroom.setHat(settings.hat);
   showroom.setStage(settings.stage);
@@ -86,6 +87,7 @@ function customize(){
     '<h3>ステージ</h3><div class="prefs stages">'+options('stage',arena)+'</div>'+
     '<h3>シューター</h3><div class="prefs guns">'+options('gun',guns)+'</div>'+
     '<h3>ボットの強さ</h3><div class="prefs levels">'+options('difficulty',DIFFICULTIES)+'</div>'+
+    '<h3>画質</h3><div class="prefs levels graphics">'+options('graphics',['自動','高画質','軽量'])+'</div>'+
     sensitivityField()+'<button class="chunky yellow" id="save-gear">決定</button>');
   for(const el of panel.querySelectorAll('[data-pref]'))el.onclick=()=>{
     const key=el.dataset.pref;
@@ -564,7 +566,7 @@ async function boot() {
   gameModule=module;
   bind();
   teamUI(read('team','0')==='1'?1:0,false);
-  for(const key of ['stage','difficulty','gun']) {
+  for(const key of ['stage','difficulty','gun','graphics']) {
     const v=Number(read(key,settings[key]));
     if(Number.isInteger(v)&&v>=0&&v<=2)settings[key]=v;
   }

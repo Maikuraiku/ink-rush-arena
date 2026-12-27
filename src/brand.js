@@ -41,36 +41,74 @@ export async function drawLogo(canvas) {
   g.textBaseline='alphabetic';
   g.lineJoin='round';
   const navy='#123454', paper='#fffdf2';
-  function line(word, size, y, width, light, dark, angles) {
+  function line(word, size, y, width, colors, angles) {
+    const [shine,light,base,depth]=colors;
     g.font='1000 '+size+'px Nunito, sans-serif';
     const widths = [...word].map(c => g.measureText(c).width);
-    const spacing = -size*.029;
+    const spacing = -size*.027;
     const total = widths.reduce((a,b)=>a+b,0)+spacing*(word.length-1);
     const scaleX = width/total;
     let x = -total/2;
     const letters = widths.map((w,i)=>{
       const pos=x+w/2;
       x+=w+spacing;
-      return [word[i],pos,angles[i]||0];
+      return [word[i],pos,angles[i]||0,w];
     });
     g.save();
     g.scale(scaleX,1);
-    for (const [stroke, dy, color] of [[27,6,navy],[25,0,navy],[19,0,paper],[9,4,navy],[7,0,navy],[2,0,dark],[0,-1,light]]) {
+    for (const [stroke, dy, color] of [[27,6,navy],[25,-1,navy],[19,-1,paper],[9,3,navy],[8,-1,navy],[2,-1,depth]]) {
       for (const [letter,cx,angle] of letters) {
-        g.save();
-        g.translate(cx, y+dy);
-        g.rotate(angle);
-        g.lineWidth=stroke||1;
-        g.strokeStyle=color;
-        if(stroke)g.strokeText(letter,0,0);
-        else {
-          const grad=g.createLinearGradient(0,-size*.65,0,3);
-          grad.addColorStop(0,light); grad.addColorStop(.7,dark); grad.addColorStop(1,dark);
-          g.fillStyle=grad; g.fillText(letter,0,0);
-        }
+        g.save();g.translate(cx, y+dy);g.rotate(angle);
+        g.lineWidth=stroke;g.strokeStyle=color;
+        g.strokeText(letter,0,0);
         g.restore();
       }
     }
+    // A tight bright bevel on the upper edge and a deeper row of colour
+    // underneath give each letter the finish of a moulded candy.
+    const layer=document.createElement('canvas');
+    layer.width=canvas.width;layer.height=canvas.height;
+    const a=layer.getContext('2d');
+    a.font=g.font;a.textAlign='center';a.textBaseline='alphabetic';
+    for (const [letter,cx,angle,w] of letters) {
+      g.save();g.translate(cx,y-1);g.rotate(angle);
+      g.fillStyle=depth;g.fillText(letter,0,0);
+      a.setTransform(g.getTransform());
+      const grad=a.createLinearGradient(0,-size*.747,0,0);
+      grad.addColorStop(0,shine);grad.addColorStop(.27,light);
+      grad.addColorStop(.55,base);grad.addColorStop(.88,base);grad.addColorStop(1,light);
+      a.fillStyle=grad;a.fillText(letter,0,-4);
+      a.save();
+      a.globalCompositeOperation='source-atop';
+      a.fillStyle='#fff7f236';a.beginPath();
+      a.ellipse(0,-size*.68,w*.62,size*.192,-.094,0,Math.PI*2);a.fill();
+      a.fillStyle='#ffffffd6';a.beginPath();
+      a.ellipse(-w*(letter==='A'?.047:.146),-size*.631,w*.116,size*.024,-.35,0,Math.PI*2);
+      a.fill();
+      if(w>60){
+        a.fillStyle='#ffffffb3';a.beginPath();a.arc(-w*.27,-size*.573,2.36,0,Math.PI*2);a.fill();
+        a.fillStyle='#ffffff40';
+        for(const [dx,dy,r] of [[.226,.165,3.6],[.259,.222,1.6],[-.286,.279,2.0]]) {
+          a.beginPath();a.arc(w*dx,-size*dy,r,0,Math.PI*2);a.fill();
+        }
+      }
+      a.restore();
+      g.restore();
+    }
+    g.save();g.resetTransform();g.drawImage(layer,0,0);g.restore();
+    g.restore();
+  }
+  function star(x,y,r,angle) {
+    g.save();g.translate(x,y);g.rotate(angle);
+    g.beginPath();
+    for(let i=0;i<10;i++) {
+      const a=i*Math.PI/5, l=i%2?r*.51:r;
+      g.lineTo(l*Math.sin(a),-l*Math.cos(a));
+    }
+    g.closePath();
+    g.lineWidth=7;g.strokeStyle=navy;g.stroke();
+    g.lineWidth=3.5;g.strokeStyle=paper;g.stroke();
+    g.fillStyle='#ffcf38';g.fill();
     g.restore();
   }
   function drop(x,y,scale,angle,color) {
@@ -85,10 +123,17 @@ export async function drawLogo(canvas) {
   drop(-236,-53,.55,-1.06,'#ffdb54');
   drop(208,-67,.95,.70,'#ff6a91');
   drop(235,-41,.53,1.25,'#24d7ca');
-  line('SODA',141,-14,364,'#6ff5df','#12d0c6',[-.07,.07,-.04,.09]);
-  line('SPLASH!',124,80,477,'#ff94a6','#ff557b',[-.12,-.055,.03,-.04,.075,.01,.08]);
-  g.font='1000 21px Nunito,"Yu Gothic UI",system-ui,sans-serif';
-  g.lineWidth=8;g.strokeStyle=paper;g.fillStyle=navy;
+  line('SODA',141,-14,364,['#d8ffe8','#59f3ce','#00ccc4','#007d97'],[-.07,.07,-.04,.09]);
+  line('SPLASH!',124,80,477,['#ffe3c4','#ff91aa','#ff497b','#ba235d'],[-.12,-.055,.03,-.04,.075,.01,.08]);
+  star(223,-102,12,-.15);
+  g.save();g.translate(0,118);g.rotate(.026);
+  g.beginPath();g.roundRect(-121,-16,242,35,18);
+  g.lineWidth=5;g.strokeStyle=navy;g.stroke();g.fillStyle='#ffe46b';g.fill();
+  for(const x of [-108,108]) {
+    g.beginPath();g.arc(x,1.2,3.15,0,Math.PI*2);g.fillStyle=navy;g.fill();
+  }
+  g.font='1000 20px Nunito,"Yu Gothic UI",system-ui,sans-serif';
+  g.lineWidth=.76;g.strokeStyle=navy;g.fillStyle=navy;
   const jp='ソーダスプラッシュ！';
-  g.letterSpacing='2px';g.strokeText(jp,0,128);g.fillText(jp,0,128);
+  g.letterSpacing='1.3px';g.strokeText(jp,0,8);g.fillText(jp,0,8);g.restore();
 }
