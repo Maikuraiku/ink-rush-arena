@@ -26,7 +26,7 @@ test('the release serves its static assets and never exposes source outside publ
   assert.equal(res.headers.get('x-soda-lan'),'1');
   assert.equal(res.status,200);
   for(const [path,mime] of [['src/main.js','text/javascript'],['assets/mochi.glb','model/gltf-binary'],
-    ['assets/share.jpg','image/jpeg'],['assets/nunito.ttf','font/ttf'],['assets/court-1.webp','image/webp']]) {
+    ['assets/breakwater.mp3','audio/mpeg'],['assets/share.jpg','image/jpeg'],['assets/nunito.ttf','font/ttf'],['assets/court-1.webp','image/webp']]) {
     const response=await fetch(url+path,{method:'HEAD'});
     assert.equal(response.status,200);
     assert(response.headers.get('content-type').startsWith(mime));

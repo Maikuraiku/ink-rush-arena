@@ -28,7 +28,7 @@ function save(key,value) { try { localStorage.setItem('soda:'+key, String(value)
 function audioUI() {
   $('sound').innerHTML=icon(sound.on?'sound':'muted');
   $('sound').setAttribute('aria-pressed',String(sound.on));
-  $('sound').setAttribute('aria-label',sound.on?'効果音をオフ':'効果音をオン');
+  $('sound').setAttribute('aria-label',sound.on?'サウンドをオフ':'サウンドをオン');
 }
 let prepareTimer=0;
 function prepareCourt(){
@@ -57,12 +57,20 @@ function syncSettings() {
   showroom.setStage(settings.stage);
   prepareCourt();
 }
-function sensitivityField(){
-  return '<div class="sensitivity"><label for="speed">視点の感度</label>'+
+function controlFields(){
+  return '<div class="control-fields"><div class="sensitivity"><label for="speed">視点の感度</label>'+
     '<input id="speed" type="range" min="40" max="200" step="5" value="'+Math.round(settings.sensitivity*100)+'">'+
-    '<output for="speed" id="speed-read">'+Math.round(settings.sensitivity*100)+'%</output></div>';
+    '<output for="speed" id="speed-read">'+Math.round(settings.sensitivity*100)+'%</output></div>'+
+    '<div class="sensitivity"><label for="music">BGM音量</label>'+
+    '<input id="music" type="range" min="0" max="100" step="5" value="'+Math.round(sound.music*100)+'">'+
+    '<output for="music" id="music-read">'+Math.round(sound.music*100)+'%</output></div></div>';
 }
-function bindSensitivity(){
+function bindControls(){
+  $('music').oninput=e=>{
+    sound.music=Number(e.target.value)*.01;
+    $('music-read').textContent=e.target.value+'%';
+    save('music',sound.music);
+  };
   $('speed').oninput=e=>{
     settings.sensitivity=Number(e.target.value)*.01;
     $('speed-read').textContent=e.target.value+'%';
@@ -99,7 +107,7 @@ function customize(){
     '<h3>シューター</h3><div class="prefs guns">'+options('gun',guns)+'</div>'+
     '<h3>ボットの強さ</h3><div class="prefs levels">'+options('difficulty',DIFFICULTIES)+'</div>'+
     '<h3>画質</h3><div class="prefs levels graphics">'+options('graphics',['自動','高画質','軽量'])+'</div>'+
-    sensitivityField()+'<button class="chunky yellow" id="save-gear">決定</button>');
+    controlFields()+'<button class="chunky yellow" id="save-gear">決定</button>');
   for(const el of panel.querySelectorAll('[data-pref]'))el.onclick=()=>{
     const key=el.dataset.pref;
     settings[key]=Number(el.dataset.value);
@@ -107,7 +115,7 @@ function customize(){
     save(key,settings[key]);syncSettings();
   };
   $('save-gear').onclick=dismiss;
-  bindSensitivity();
+  bindControls();
 }
 
 function closePodium(){
@@ -191,7 +199,8 @@ function instructions() {
   const rows=touch?mobile:desktop;
   show('help','あそびかた','<p>2対2で90秒。広く塗ったチームの勝ち！ 相手のインクに当たっても、スタート地点ですぐに復活します。</p><dl class="how">'+
     rows.map(([title,info])=>'<div><dt>'+title+'</dt><dd>'+info+'</dd></div>').join('')+
-    '</dl><p class="note">標準ゲームパッドは左右スティックで移動・照準、RTで射撃、LTで潜水。Aでジャンプ、RBでボム、Yでラッシュ、メニューボタンで一時停止。</p>'+
+    '</dl><p class="note">橋の上も下も別々に塗れます。昼は正面の坂、夕方は左右の坂、夜は星の発射台で上へ。自分の色に潜ってからジャンプすると、助走を生かして遠くまで飛べます。</p>'+
+    '<p class="note">標準ゲームパッドは左右スティックで移動・照準、RTで射撃、LTで潜水。Aでジャンプ、RBでボム、Yでラッシュ、メニューボタンで一時停止。</p>'+
     '<p class="note">友だちとは2〜4人で遊べます。足りない人数はボットが担当します。</p>');
 }
 
@@ -414,9 +423,9 @@ function pause() {
   gameplay.pause();
   show('pause',room?'対戦メニュー':'ひとやすみ',
     '<p>'+(room?'メニューを開いている間も試合は進みます。'+(room.host?'ホストが退出すると全員の対戦が終了します。':'退出後はボットが引き継ぎます。'):'バトルを一時停止しています。')+'</p>'+
-    sensitivityField()+'<div class="actions"><button id="resume" class="chunky yellow">バトルに戻る</button><button id="mute-match" class="pill"></button><button id="quit" class="pill">ロビーに戻る</button></div>');
-  bindSensitivity();
-  const update=()=>{$('mute-match').textContent=sound.on?'効果音をオフにする':'効果音をオンにする';};
+    controlFields()+'<div class="actions"><button id="resume" class="chunky yellow">バトルに戻る</button><button id="mute-match" class="pill"></button><button id="quit" class="pill">ロビーに戻る</button></div>');
+  bindControls();
+  const update=()=>{$('mute-match').textContent=sound.on?'サウンドをオフにする':'サウンドをオンにする';};
   $('mute-match').onclick=()=>{toggleSound();update();};
   update();
   $('resume').onclick=dismiss;
@@ -541,6 +550,7 @@ function bind() {
   };
   addEventListener('resize',()=>{showroom.resize();gameplay?.resize();});
   document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)sound.stopMusic();
     if(document.hidden && gameplay && !room && !gameplay.over)pause();
     lastFrame=0;
   });
@@ -575,6 +585,7 @@ function failure(text) {
 }
 async function boot() {
   drawIcons();
+  sound.music=Number(read('music',.65));
   sound.on=read('sound','1')!=='0';
   audioUI();
   display=new Display($('world'));
@@ -593,6 +604,7 @@ async function boot() {
   showroom.draw(performance.now()*.001);
   $('loading').hidden=true;
   home.hidden=false;
+  sound.prepareMusic();
   if(invite && /^[A-Z0-9]{6}$/.test(invite))online(invite);
   requestAnimationFrame(loop);
 }

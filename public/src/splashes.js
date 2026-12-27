@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import { covers, elevation, PALETTE } from './court.js';
+import { covers, road, deckAt, deckHeight, SLAB, PALETTE } from './court.js';
 
 const LIMIT=14;
 const up=new T.Vector3(0,1,0);
@@ -14,9 +14,14 @@ function impactPlane(x,y,z) {
     const n=xGap>zGap?new T.Vector3(Math.sign(x-b.x),0,0):new T.Vector3(0,0,Math.sign(z-b.z));
     return {box:b,n,y};
   }
-  const n=new T.Vector3(elevation(x-.08,z)-elevation(x+.08,z),.16,
-    elevation(x,z-.08)-elevation(x,z+.08)).normalize();
-  return {n,y:elevation(x,z)+.016};
+  const d=deckAt(x,z);
+  if(d&&y>=deckHeight(d,x,z)-.135){
+    return {n:new T.Vector3(-d.dx,1,-d.dz).normalize(),y:deckHeight(d,x,z)+.016};
+  }
+  if(d&&!d.ramp&&y>=d.y-SLAB-.15)return {box:d,n:new T.Vector3(0,-1,0),y:d.y-SLAB-.016};
+  const floor=(u,v)=>road(u,v,y);
+  const n=new T.Vector3(floor(x-.08,z)-floor(x+.08,z),.16,floor(x,z-.08)-floor(x,z+.08)).normalize();
+  return {n,y:floor(x,z)+.016};
 }
 
 function crownMaterial() {

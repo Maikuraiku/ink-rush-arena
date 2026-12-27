@@ -1,17 +1,24 @@
-import { CELL, COLS, ROWS, WIDTH, LENGTH, clamp, covers, hash, inside, cellIndex, stage } from './court.js';
+import { CELL, COLS, ROWS, CELLS, WIDTH, LENGTH, clamp, covers, hash, inside, cellIndex, stage, deckAt, deckHeight, elevation } from './court.js';
 
 const layouts = new Map();
 function layout() {
   if(layouts.has(stage))return layouts.get(stage);
-  const blocked = new Uint8Array(COLS * ROWS);
+  const blocked=new Uint8Array(CELLS*2);
+  const levels=new Float32Array(CELLS*2).fill(-1);
   let floorArea = 0;
-  for (let i = 0; i < blocked.length; i++) {
+  for (let i = 0; i < CELLS; i++) {
     const x = ((i % COLS + .5) * CELL) - WIDTH / 2;
     const z = ((Math.floor(i / COLS) + .5) * CELL) - LENGTH / 2;
-    blocked[i] = Number(covers.some(box => inside(box, x, z)));
-    if (!blocked[i]) floorArea++;
+    const d=deckAt(x,z);
+    if(!d?.ramp)levels[i]=elevation(x,z);
+    if(d)levels[i+CELLS]=deckHeight(d,x,z);
+    for(const j of [i,i+CELLS]){
+      const upper=j>=CELLS;
+      blocked[j]=Number(levels[j]<0||covers.some(box=>box.upper===upper&&inside(box,x,z)));
+      if(!blocked[j])floorArea++;
+    }
   }
-  layouts.set(stage,{blocked,floorArea});
+  layouts.set(stage,{blocked,levels,floorArea});
   return layouts.get(stage);
 }
 
@@ -19,14 +26,18 @@ function layout() {
 export class Paint {
   constructor() {
     this.layout=layout();
-    this.grid = new Uint8Array(COLS * ROWS);
+    this.grid=new Uint8Array(CELLS*2);
+    this.upper=this.grid.subarray(CELLS);
     this.counts = [0, 0];
     this.version = 0;
     this.changed = new Set();
   }
 
-  at(x, z) {
-    return (this.grid[cellIndex(x, z)] || 0) - 1;
+  at(x,z,y=0) {
+    const i=cellIndex(x,z);
+    if(i<0)return -1;
+    const high=this.layout.levels[i+CELLS];
+    return this.grid[high>=0&&y>=high-.17?i+CELLS:i]-1;
   }
 
   update(i, value) {
@@ -40,7 +51,9 @@ export class Paint {
     return true;
   }
 
-  stamp(x, z, radius, team) {
+  stamp(x,z,radius,team,y=elevation(x,z)) {
+    // Follow the slope but never bleed through a concrete slab.
+    const levels=this.layout.levels,range=Math.max(.45,radius*.88);
     const centerX = (x + WIDTH / 2) / CELL - .5;
     const centerZ = (z + LENGTH / 2) / CELL - .5;
     const reach = radius / CELL;
@@ -53,7 +66,9 @@ export class Paint {
       for (let col = left; col <= right; col++) {
         const i = row * COLS + col;
         const r = Math.max(.65, reach + (hash(i, team) - .5) * Math.min(1.5, reach * .5));
-        if ((col - centerX) ** 2 + (row - centerZ) ** 2 < r * r && this.update(i, team + 1)) gained++;
+        if((col-centerX)**2+(row-centerZ)**2>=r*r)continue;
+        if(Math.abs(levels[i]-y)<=range&&this.update(i,team+1))gained++;
+        if(Math.abs(levels[i+CELLS]-y)<=range&&this.update(i+CELLS,team+1))gained++;
       }
     }
     return gained;

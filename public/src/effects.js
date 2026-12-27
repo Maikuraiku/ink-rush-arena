@@ -1,4 +1,7 @@
-// All sounds here are short interactive effects. The noise buffer is generated once.
+import { BattleMusic } from './music.js';
+
+const score=new BattleMusic();
+// Short interactive effects share one noise buffer with separate envelopes.
 let audio, bus, noise, enabled=true;
 const cooldown=new Map();
 // pitch sweep (Hz), length, level, filter sweep for water/air, splash level
@@ -42,9 +45,23 @@ function voice(start,from,to,duration,volume,target,type='sine') {
   source.stop(start+duration+.006);
 }
 export const sound={
+  get music(){return score.volume;},
+  set music(value){
+    score.volume=Number.isFinite(value)?Math.max(0,Math.min(value,1)):.65;
+    if(!score.volume)score.stop();
+    else if(enabled&&audio)score.prepare(audio);
+  },
+  prepareMusic(){if(enabled)score.prepare(audio);},
+  updateMusic(clock,diving,menu){
+    if(!enabled||document.hidden)score.stop();
+    else score.update(audio,bus,clock,diving,menu);
+  },
+  stopMusic(){score.stop();},
   get on(){return enabled;},
   set on(value){
     enabled=Boolean(value);
+    if(!enabled)score.stop();
+    else if(audio)score.prepare(audio);
     if(bus)bus.gain.setTargetAtTime(enabled?.91:0,audio.currentTime,.012);
   },
   unlock(){
@@ -55,6 +72,7 @@ export const sound={
         bus=audio.createGain();
         bus.gain.value=.91;
         bus.connect(audio.destination);
+        score.prepare(audio);
         noise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);
         const samples=noise.getChannelData(0);
         for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;

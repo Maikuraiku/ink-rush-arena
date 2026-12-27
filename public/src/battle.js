@@ -78,6 +78,7 @@ export function start({display, room, team, onPause, onResult, touch, options={}
   let active=true, paused=false, over=false;
   let last=performance.now(), accrued=0, lastHud=0;
   let respawns=0, wasDiving=false, onGround=true, filled=true;
+  sound.prepareMusic();
   control.capture();
   function animate(now, visible) {
     if(!active)return;
@@ -114,6 +115,7 @@ export function start({display, room, team, onPause, onResult, touch, options={}
     }
     if(respawns!==me.respawnSerial){
       respawns=me.respawnSerial;
+      control.mouse.reset();
       control.yaw=localTeam===0?0:Math.PI;
       control.pitch=-.115;
       pier.first=true;
@@ -160,7 +162,9 @@ export function start({display, room, team, onPause, onResult, touch, options={}
       if(display.canvas.width!==Math.floor(display.size.w*display.size.dpr))pier.resize();
       pier.draw(match,control,now,Math.min(dt,.15));
     }
+    if(visible&&!match.finished)sound.updateMusic(match.time,me.diving,paused);
     if(match.finished) {
+      sound.stopMusic();
       over=true;
       if(!visible)hud.drawMap(match,now);
       control.suspend();
@@ -188,10 +192,11 @@ export function start({display, room, team, onPause, onResult, touch, options={}
       if(paused||over)pier.draw(match,control,performance.now(),0);
     },
     frame(now){animate(now,true);},
-    pause(){paused=true;control.suspend();},
+    pause(){paused=true;control.suspend();if(!room)sound.stopMusic();},
     resume(){paused=false;last=performance.now();control.resume();},
     dispose(){
       active=false;
+      sound.stopMusic();
       if(background)clearInterval(background);
       control.dispose();pier.dispose();
     }

@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 const assets = fileURLToPath(new URL('./public/', import.meta.url));
 const formats = {
   '.js':'text/javascript; charset=utf-8', '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8',
-  '.glb':'model/gltf-binary', '.jpg':'image/jpeg', '.webp':'image/webp', '.png':'image/png',
+  '.mp3':'audio/mpeg', '.glb':'model/gltf-binary', '.jpg':'image/jpeg', '.webp':'image/webp', '.png':'image/png',
   '.svg':'image/svg+xml', '.ttf':'font/ttf', '.woff2':'font/woff2', '.txt':'text/plain; charset=utf-8'
 };
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

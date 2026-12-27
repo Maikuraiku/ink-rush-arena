@@ -1,4 +1,4 @@
-import { PALETTE, COURTS, WIDTH, LENGTH, COLS, ROWS, elevation, covers, clamp, springs, stage } from './court.js';
+import { PALETTE, COURTS, WIDTH, LENGTH, COLS, ROWS, CELLS, elevation, covers, clamp, springs, stage, decks, upperAt } from './court.js';
 import { BOMB_RELOAD,RUSH_TIME } from './match.js';
 import { sound } from './effects.js';
 import { GUNS } from './gear.js';
@@ -52,12 +52,23 @@ export class Hud {
   drawMap(match,now) {
     if(this.nextMap>now&&!match.finished)return;
     this.nextMap=now+107;
-    if(this.saved!==match.paint.version) {
+    const me=match.players[this.id];
+    const upper=upperAt(me.x,me.z,me.y);
+    if(this.saved!==match.paint.version||this.high!==upper||match.finished) {
+      this.high=upper;
       this.saved=match.paint.version;
       const data=this.pixels.data, grid=match.paint.grid;
-      for(let i=0;i<grid.length;i++) {
-        const rgb=this.fills[grid[i]],j=i*4;
-        const hill=grid[i]?0:this.relief[i];
+      const levels=match.paint.layout.levels;
+      for(let i=0;i<CELLS;i++){
+        const height=levels[i+CELLS],low=grid[i],high=grid[i+CELLS];
+        // Solid slopes have a single surface. On overlaps show the local
+        // level, with fine hatching to represent the other route.
+        const both=height>=0&&levels[i]>=0;
+        const stripe=(i%COLS+Math.floor(i/COLS))%5;
+        const focus=both?(match.finished?stripe<3:(upper?stripe!==0:stripe===0)):height>=0;
+        const owner=focus?high:low;
+        const rgb=this.fills[owner],j=i*4;
+        const hill=owner?0:focus?28+Math.round(height*8):this.relief[i];
         data[j]=rgb[0]+hill;data[j+1]=rgb[1]+hill;data[j+2]=rgb[2]+hill;data[j+3]=255;
       }
       this.tiles.putImageData(this.pixels,0,0);
@@ -67,17 +78,21 @@ export class Hud {
     if(this.id>=2)g.rotate(Math.PI);
     g.drawImage(this.floor,-w/2,-h/2,w,h);
     g.scale(w/WIDTH,h/LENGTH);
-    g.strokeStyle='#12212a';g.lineWidth=.13;
+    g.lineWidth=.13;
+    g.strokeStyle='#ffda86';
+    for(const b of decks)g.strokeRect(b.x-b.w*.5,b.z-b.d*.5,b.w,b.d);
+    g.strokeStyle='#12212a';
     for(const b of covers) {
+      g.globalAlpha=b.upper===upper?.96:.61;
       g.fillStyle=b.h<1?'#a3adb1':'#cfdae0';
       g.fillRect(b.x-b.w*.5,b.z-b.d*.5,b.w,b.d);
       g.strokeRect(b.x-b.w*.5,b.z-b.d*.5,b.w,b.d);
     }
+    g.globalAlpha=1;
     if(!match.finished)for(const pad of springs){
       g.fillStyle='#ffcf3b';g.strokeStyle='#2a2320';g.lineWidth=.25;
       g.beginPath();g.arc(pad.x,pad.z,.89,0,Math.PI*2);g.fill();g.stroke();
     }
-    const me=match.players[this.id];
     if(!match.finished)for(const p of match.players) {
       if(p.dead>0||(p.diving&&p.team!==me.team))continue;
       g.save();g.translate(p.x,p.z);g.rotate(p.yaw);
@@ -99,6 +114,10 @@ export class Hud {
       this.lastSec=seconds;
       $('clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
       $('clock').classList.toggle('last',seconds<=10);
+      if(seconds===30){
+        this.notify('ラスト30秒！',now,1450);
+        if(!this.still.matches)$('clock').animate([{scale:'1.24',color:'#ffe36a'},{scale:'1'}],{duration:590});
+      }
       if(seconds>0&&seconds<=5)sound.play('tick');
     }
     this.drawMap(match,now);
@@ -151,7 +170,7 @@ export class Hud {
       text='GO!';
       if(this.lastCount!==0) {
         sound.play('go');this.lastCount=0;
-        this.notify(stage===2?'星を踏むと大ジャンプ！ 潜ると通過できます':this.pad?'右スティックで狙い、RT 長押しで連射':this.instructions,now,3000);
+        this.notify(stage===2?'星で空中デッキへ！ 潜ると通過できます':stage===1?'左右の坂から橋へ！ 隣の橋にはジャンプで移動':this.pad?'右スティックで狙い、RT 長押しで連射':this.instructions,now,3000);
       }
     } else if(me.dead>0)text='復活まで '+Math.ceil(me.dead);
     $('shout').hidden=!text;

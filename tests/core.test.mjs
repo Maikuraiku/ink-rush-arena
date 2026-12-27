@@ -44,7 +44,9 @@ test('one ownership map controls score, overwritten turf and guest recovery',()=
   floor.stamp(0,0,100,0);
   assert.equal(floor.percent(0),100);
   assert.equal(floor.percent(1),0);
-  assert(floor.counts[0]<WIDTH*LENGTH/CELL**2);
+  const covered=floor.layout.blocked.reduce((sum,tile)=>sum+tile,0);
+  assert.equal(floor.counts[0]+covered,2*WIDTH*LENGTH/CELL**2);
+  assert(floor.upper.some(cell=>cell===1));
 });
 
 test('countdown locks actions, exact round freezes score and stats',()=>{

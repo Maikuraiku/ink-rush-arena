@@ -2,7 +2,7 @@ import { WIDTH, LENGTH, ROUND_TIME, clamp, angleDiff } from './court.js';
 import { move, idle } from './match.js';
 import { fly } from './flight.js';
 
-const fields = ['x','y','z','yaw','pitch','vy','speed','step','ink','hp','shield','hurt','dead','cooldown','points','tags','deaths','respawnSerial','gun','charge','rush'];
+const fields = ['x','y','z','yaw','pitch','vy','airSpeed','speed','step','ink','hp','shield','hurt','dead','cooldown','points','tags','deaths','respawnSerial','gun','charge','rush'];
 const shotFields = ['id','owner','team','x','y','z','vx','vy','vz','life','gun'];
 const compact = n=>Math.round(n*1000)/1000;
 const values = (item,order)=>order.map(key=>compact(item[key]));

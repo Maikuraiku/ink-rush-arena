@@ -60,7 +60,7 @@ test('bursts use a bounded pool and slide off scenery after a few seconds',()=>{
 test('floor splashes use the bank normal and do not leave wall decals',()=>{
   setStage(0);
   const wet=new Splashes(new Scene());
-  wet.burst({type:'splash',x:0,z:5,y:1,team:0});
+  wet.burst({type:'splash',x:0,z:5,y:.38,team:0});
   wet.update(.01);
   assert.equal(wet.count.value,0);
   assert.equal(wet.crowns.length,1);

@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import { Toys } from './scenery.js';
-import { WIDTH,LENGTH,PALETTE,clamp,elevation } from './court.js';
+import { WIDTH,LENGTH,PALETTE,clamp,road } from './court.js';
 import { BOMB_SPLASH,landing } from './flight.js';
 import { STEP } from './match.js';
 
@@ -39,10 +39,12 @@ function forecast(team){
     }
   }
   function place(target){
+    const height=road(target.x,target.z,target.y);
     for(let k=0;k<offsets.length;k++){
       const x=clamp(target.x+offsets[k][0],-WIDTH/2,WIDTH/2);
       const z=clamp(target.z+offsets[k][1],-LENGTH/2,LENGTH/2);
-      pos.setXYZ(k,x,elevation(x,z)+.049,z);
+      const h=road(x,z,height+BOMB_SPLASH*.86);
+      pos.setXYZ(k,x,Math.abs(h-height)>BOMB_SPLASH*.9?height+.049:h+.049,z);
     }
     pos.needsUpdate=true;
   }

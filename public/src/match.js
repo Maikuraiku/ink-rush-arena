@@ -1,5 +1,5 @@
 import {
-  WIDTH, LENGTH, ROUND_TIME, RADIUS, clamp, spawnFor, resolveMovement, elevation, surface,
+  WIDTH, LENGTH, ROUND_TIME, RADIUS, clamp, spawnFor, resolveMovement, road, surface, deckAt, SLAB, BODY_HEIGHT,
   angleDiff, occluded, springs, SPRING_RADIUS
 } from './court.js';
 import { GUNS, aimScale } from './gear.js';
@@ -22,7 +22,7 @@ function newPlayer(id, bot) {
   const start = spawnFor(id);
   return {
     id, team: Math.floor(id / 2), bot, gun:0, ...start,
-    y: 0, vy: 0, pitch: -.115, grounded: true, speed: 0, diving: false, onPad:false,
+    y: 0, vy: 0, airSpeed: 0, pitch: -.115, grounded: true, speed: 0, diving: false, onPad:false,
     hp: 100, ink: 100, cooldown: 0, reload: 0, shield: 1.2, dead: 0, hurt: 0, rush:0, charge:0,
     points: 0, tags: 0, deaths: 0, fired: 0, step: 0, respawnSerial: 0,
     mind: { goal: { x: start.x * 2, z: -Math.sign(start.z) * 3 },
@@ -31,7 +31,7 @@ function newPlayer(id, bot) {
 }
 
 function onOwnPaint(p, paint) {
-  return paint.at(p.x, p.z) === p.team && p.y - elevation(p.x, p.z) < .10;
+  return paint.at(p.x, p.z, p.y) === p.team && Math.abs(p.y - road(p.x, p.z, p.y)) < .10;
 }
 
 // Shared movement prediction keeps a guest responsive between host snapshots.
@@ -39,31 +39,44 @@ export function move(p, input, paint, dt) {
   p.yaw = input.yaw;
   p.pitch = clamp(input.pitch, -.83, .52);
   const own = onOwnPaint(p, paint);
-  const enemy = paint.at(p.x, p.z) === 1 - p.team && p.grounded;
-  p.diving = input.dive && own && p.grounded && !input.jump;
-  const len = Math.hypot(input.x, input.z);
-  const speed = (p.diving ? 9.1 : enemy ? 3.95 : p.rush>0 ? 6.45 : 5.65) * Math.min(1, len);
-  p.speed = speed;
-  if (input.jump && p.grounded) {
-    p.vy = 6.78;
-    p.grounded = false;
+  const enemy=paint.at(p.x,p.z,p.y)===1-p.team&&p.grounded;
+  const swim=own&&p.grounded&&(input.dive||p.diving);
+  p.diving=input.dive&&own&&p.grounded&&!input.jump;
+  const len=Math.hypot(input.x,input.z);
+  const pace=p.diving?10.2:enemy?3.95:p.rush>0?7.35:6.25;
+  if(input.jump&&p.grounded){
+    p.vy=swim?7.58:7.12;
+    p.airSpeed=swim?10.2:pace;
+    p.grounded=false;
   }
-  if (len > 0) resolveMovement(p, input.x / len * speed * dt, input.z / len * speed * dt);
-  const ground = surface(p.x, p.z, p.y + .105);
-  p.vy -= GRAVITY * dt;
-  p.y += p.vy * dt;
-  if (p.y < ground + .012 && p.vy <= 0) {
-    p.y = ground;
-    p.vy = 0;
-    p.grounded = true;
-  } else if (p.y > ground + .09) p.grounded = false;
-  if (p.grounded && !input.jump && Math.abs(p.y - ground) < .11) p.y = ground;
-  p.step += speed * dt * 2.47;
-  const onPad=springs.length>0&&springs.some(pad=>(p.x-pad.x)**2+(p.z-pad.z)**2<=SPRING_RADIUS**2);
-  const launch=onPad&&!p.onPad&&p.grounded&&!p.diving;
-  p.onPad=onPad;
-  if(launch) {
-    p.vy=11.75;
+  // Carry dive speed across a gap or off the side of a bridge with air control.
+  const speed=(p.grounded?pace:(p.airSpeed||pace))*Math.min(1,len);
+  p.speed=speed;
+  if(len>0)resolveMovement(p,input.x/len*speed*dt,input.z/len*speed*dt);
+  const ground=surface(p.x,p.z,p.y+.135);
+  const d=deckAt(p.x,p.z);
+  const roof=d&&!d.ramp?d.y-SLAB-BODY_HEIGHT:Infinity;
+  const below=p.y<=roof+.001;
+  const follow=p.grounded&&Math.abs(p.y-ground)<.155;
+  p.vy-=GRAVITY*dt;
+  p.y+=p.vy*dt;
+  if(below&&p.y>roof){p.y=roof;p.vy=0;}
+  // Near the apex of an uphill jump the ramp may rise faster than the
+  // remaining vertical velocity. Never place the feet below the tread.
+  if(p.vy>0&&p.y<ground)p.y=ground;
+  if(follow||(p.y<ground+.012&&p.vy<=0)){
+    p.y=ground;p.vy=0;p.grounded=true;p.airSpeed=0;
+  }else{
+    if(p.grounded)p.airSpeed=pace;
+    p.grounded=false;p.diving=false;
+  }
+  p.step+=speed*dt*2.47;
+  const onPad=p.grounded&&p.y<.10&&springs.some(pad=>(p.x-pad.x)**2+(p.z-pad.z)**2<=SPRING_RADIUS**2);
+  const launch=onPad&&!p.onPad&&!p.diving;
+  if(p.grounded)p.onPad=onPad;
+  if(launch){
+    p.vy=16.2;
+    p.airSpeed=6.6;
     p.grounded=false;
     p.y+=.045;
   }
@@ -94,9 +107,9 @@ export class Match {
     if (this.events.length > 180) this.events.shift();
   }
 
-  splash(player, x, z, radius) {
+  splash(player, x, z, radius, y=road(x,z,player.y)) {
     if (Math.abs(x) > WIDTH / 2 + radius || Math.abs(z) > LENGTH / 2 + radius) return;
-    const gained=this.paint.stamp(x,z,radius,player.team);
+    const gained=this.paint.stamp(x,z,radius,player.team,y);
     player.points+=gained;
     if(player.rush<=0&&player.dead<=0)player.charge=Math.min(100,player.charge+gained*100/RUSH_TURF);
   }
@@ -112,13 +125,13 @@ export class Match {
     p.deaths++;
     p.diving = false;
     shooter.tags++;
-    this.splash(shooter, p.x, p.z, 1.85);
+    this.splash(shooter,p.x,p.z,1.85,road(p.x,p.z,p.y));
     this.emit('pop', p.x, p.y + .8, p.z, shooter.team, p.id, shooter.id);
   }
 
   respawn(p) {
     const start = spawnFor(p.id);
-    Object.assign(p, start, { y: 0, vy: 0, pitch: -.115, hp: 100, ink: 100, grounded: true,
+    Object.assign(p, start, { y: 0, vy: 0, airSpeed: 0, pitch: -.115, hp: 100, ink: 100, grounded: true,
       speed: 0, diving: false, dead: 0, shield: 2, hurt: 0, reload: 0, onPad:false });
     p.respawnSerial++;
     p.mind.goalTime = 0;
@@ -175,12 +188,15 @@ export class Match {
   burst(b) {
     const player = this.players[b.owner];
     const radius = b.bomb ? BOMB_SPLASH : GUNS[b.gun].splash;
-    this.splash(player, b.x, b.z, radius);
-    this.emit(b.bomb ? 'blast' : 'splash', b.x, Math.max(elevation(b.x,b.z) + .085, b.y), b.z, player.team, b.owner);
+    const d=deckAt(b.x,b.z);
+    const height=road(b.x,b.z,b.y);
+    const ceiling=d&&!d.ramp&&b.y>=d.y-SLAB-.1&&b.y<d.y-.135;
+    if(!ceiling)this.splash(player,b.x,b.z,radius,height);
+    this.emit(b.bomb ? 'blast' : 'splash', b.x, Math.max(height + .085, b.y), b.z, player.team, b.owner);
     if (!b.bomb) return;
     for (const p of this.players) {
       const range = Math.hypot(p.x - b.x, p.z - b.z, p.y - b.y);
-      if (range < 3.8 && !occluded(b.x, b.y + .54, b.z, p.x, p.y + .82, p.z)) {
+      if (range < 3.8 && !occluded(b.x, ceiling?d.y-SLAB-.08:b.y+.54, b.z, p.x, p.y + .82, p.z)) {
         this.hit(p, player, range < 1.85 ? 108 : 56);
       }
     }
@@ -197,8 +213,9 @@ export class Match {
       }
     }
     // Low droplets fall from the main stream to make a continuous swim lane.
-    if (!b.bomb && b.y - elevation(b.x, b.z) < 1.9) {
-      this.splash(this.players[b.owner], b.x, b.z, GUNS[b.gun].trail);
+    const height=road(b.x,b.z,b.y);
+    if(!b.bomb&&b.y-height<1.9) {
+      this.splash(this.players[b.owner],b.x,b.z,GUNS[b.gun].trail,height);
     }
     return true;
   }

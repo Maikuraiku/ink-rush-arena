@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Match, STEP} from '../public/src/match.js';
 import {Paint} from '../public/src/paint.js';
 import {GUNS} from '../public/src/gear.js';
-import {covers,inside,elevation,spawnFor,setStage,WIDTH,LENGTH,RADIUS,springs,SPRING_RADIUS} from '../public/src/court.js';
+import {covers,inside,elevation,road,spawnFor,setStage,WIDTH,LENGTH,RADIUS,springs,SPRING_RADIUS} from '../public/src/court.js';
 
 test('switching stages switches collision and scoring while preserving past results',()=>{
   setStage(0);
@@ -12,9 +12,10 @@ test('switching stages switches collision and scoring while preserving past resu
   beach.stamp(0,0,100,0);
   assert.equal(beach.at(spot.x,spot.z),-1);
   const total=beach.counts[0];
-  assert.equal(elevation(0,0),1.35);
+  assert.equal(elevation(0,0),1.12);
+  assert.equal(road(0,0),4.60);
   setStage(1);
-  assert(elevation(6,0)>elevation(0,0));
+  assert(road(0,4)>road(0,0));
   const sunset=new Paint();
   sunset.stamp(0,0,100,1);
   assert.equal(sunset.at(spot.x,spot.z),1);
@@ -40,7 +41,7 @@ test('the three courses have mirrored cover, clear starts and stable walkable pl
       assert.equal(box.x,-mate.x);
       assert.equal(box.z,-mate.z);
       for(const sign of [-1,1])for(const edge of [-1,1]){
-        const height=elevation(box.x+sign*box.w/2,box.z+edge*box.d/2);
+        const height=(box.upper?road:elevation)(box.x+sign*box.w/2,box.z+edge*box.d/2);
         assert(Math.abs(height-box.y)<.07,'camp '+layer+' cover '+i+' has a large step');
       }
     });
@@ -78,7 +79,7 @@ test('bots navigate all arenas, use supplies and finish without leaving the boar
       while(!m.finished) {
         m.step(STEP,{});
         for(const p of m.players) {
-          assert(p.y>=0&&p.y<4&&Number.isFinite(p.yaw));
+          assert(p.y>=0&&p.y<8&&Number.isFinite(p.yaw));
           assert(Math.abs(p.x)<=WIDTH/2&&Math.abs(p.z)<=LENGTH/2);
           assert(p.ink>=0&&p.ink<=100&&p.hp>=0&&p.hp<=100);
         }
@@ -93,7 +94,7 @@ test('bots navigate all arenas, use supplies and finish without leaving the boar
 
 test('a lagoon star launches once, can be bypassed while diving and stays unique to that arena',()=>{
   setStage(2);
-  assert.equal(springs.length,4);
+  assert.equal(springs.length,6);
   for(const dive of [true,false]){
     const match=new Match(true);
     match.players.forEach(p=>{p.bot=false;});
@@ -107,7 +108,7 @@ test('a lagoon star launches once, can be bypassed while diving and stays unique
       peak=Math.max(peak,p.y);
     }
     assert.equal(match.events.filter(e=>e.type==='spring').length,dive?0:1);
-    assert(dive?peak===0:peak>3);
+    assert(dive?peak===0:peak>6);
     assert(p.grounded);
   }
   setStage(0);assert.equal(springs.length,0);

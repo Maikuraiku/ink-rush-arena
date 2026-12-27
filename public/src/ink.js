@@ -4,9 +4,10 @@ import { COLS, ROWS, PALETTE, stage } from './court.js';
 
 // The simulation sends only the occupied cells. Reconstruct a liquid edge,
 // a normal for the raised rim and little bubbles on the GPU at screen scale.
-export function coatCourt(material, field, relief) {
+export function coatCourt(material, field, relief, cutAway) {
   const seconds={value:0};
   material.onBeforeCompile=shader=>{
+    cutAway(shader);
     shader.uniforms.concrete={value:surfaces.apron};
     shader.uniforms.slopes={value:surfaces['apron-surface']};
     shader.uniforms.wear={value:surfaces.salt};
