@@ -1,8 +1,15 @@
 # SODA SPLASH!　ソーダスプラッシュ！
 
-[![ミント色の猫耳ロボット、モチと海辺の桟橋](public/assets/share.jpg)](https://maikuraiku.github.io/ink-rush-arena/)
+[![夜の港を走るモチ](https://oisiigit.github.io/ink-rush-arena/assets/share.jpg?v=harbor1)](https://oisiigit.github.io/ink-rush-arena/?v=cloud1)
 
-**[ブラウザーで遊ぶ](https://maikuraiku.github.io/ink-rush-arena/)**
+**[新しいゲームを開く](https://oisiigit.github.io/ink-rush-arena/?v=cloud1)**　・　[通信と記録](https://oisiigit.github.io/ink-rush-arena/privacy.html?v=cloud1)
+
+ゲームはOisiiGitに移転しました。新しい公開版は中継サーバーを通し、対戦相手とIPアドレスを交換せずに遊べます。以前の招待コードや戦績は引き継がれません。旧ページを開いたままの場合は閉じて、新しいリンクから入り直してください。
+
+> このリポジトリは旧版の制作記録です。旧版のコードを自分で実行すると、直接通信で接続元IPが相手に伝わる場合があります。対戦には上の新しいゲームを使ってください。
+
+<details>
+<summary>旧版の遊び方と制作資料</summary>
 
 猫耳ロボットのモチと、架空の港町でソーダを撃ち合うオンライン3Dアクション。**1試合90秒、全12モード、最大12人**。PCやiPadのブラウザーから参加できます。
 
@@ -39,7 +46,7 @@
 
 **ロビー左上の「ジャイロ OFF」を押すとON、もう一度押すとOFF**です。初期状態では動きのセンサーを使いません。
 
-1. iPadのSafariで[公開版](https://maikuraiku.github.io/ink-rush-arena/)を開き、左上のジャイロを押します。端末のモーション利用を聞かれたら許可し、約1秒動かさずに持ちます。
+1. iPadのSafariで[公開版](https://oisiigit.github.io/ink-rush-arena/?v=cloud1)を開き、左上のジャイロを押します。端末のモーション利用を聞かれたら許可し、約1秒動かさずに持ちます。
 2. 隣の調整ボタンから照準テスト、感度、左右・上下反転、再補正を選べます。縦横でセンサーの軸を合わせます。傾けた向きと照準が合わない端末では「軸切替」も試せます。
 3. 対戦中はドラッグや右スティックで振り向き、本体の傾きで微調整できます。画面の「リセット」、キーボードのR、SwitchのYで照準を戻せます。スコープ中は感度が下がります。
 
@@ -176,3 +183,5 @@ node tools/build-three.mjs
 - [PeerJS 1.5.5](public/vendor/peerjs-LICENSE.txt) ／ MIT
 - [QR Code Generator 2.0.4](public/vendor/qr-LICENSE.txt) ／ MIT
 - [Nunito](public/vendor/nunito-LICENSE.txt) ／ SIL Open Font License 1.1
+
+</details>
